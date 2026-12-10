@@ -336,6 +336,10 @@ func _ready() -> void:
 	roads_view = RoadsView.new()   # los caminos dibujados (13a): la cinta, las estacas y el pasto que se saca
 	roads_view.name = "Caminos"
 	add_child(roads_view)
+	roads_view.vegetation = vegetation   # lo que viste los caminos (10-dic): las matas de la orilla, sin pisar obras ni campos
+	roads_view.sites = sites
+	roads_view.fields = fields
+	roads_view.night_now = func() -> float: return atmosphere.night_amount if atmosphere else 0.0
 	roads_view.setup(roads, t, grass)
 	build_ms["vegetacion"] = Time.get_ticks_msec() - t0
 	print("[Mundo] vegetación: %d objetos en %d nodos, %d matas de pasto" % [vegetation.instance_count, vegetation.node_count, grass.instance_count])

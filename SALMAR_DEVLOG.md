@@ -4928,6 +4928,55 @@ Lo que el usuario fue sumando a partir de "lo de almacenamiento, como Manor Lord
   - los íconos provisorios;
   - la curandera, que duerme antes de curar al herido en su cama.
 
+## Los modelos de Gemini, lotes 2 a 9 (10 de diciembre)
+
+El usuario puso a Gemini a rehacer los modelos 3D y quiere que el juego se vea "tal cual" sus GIF. Detalle en ALDEANOS 5.61
+y el contrato en `docs/CONTRATO_GEMINI.md`. Se integraron en la rama `gemini-aldeanos` (worktree aparte) y se pasaron a
+`reinicio` recién con todo verificado.
+
+- **El primer intento** fue combinar sus mallas con las animaciones viejas, porque sus animaciones de trabajo, puestas
+  tal cual, dejaban la azada en el aire. El usuario vio sus GIF y pidió las suyas. La causa no eran las animaciones sino
+  las herramientas: Gemini las pone en cada cuadro entre las manos y el juego las tenía fijas en la mano, calibradas
+  para las animaciones viejas.
+- **La solución** fue copiar su `place_tool` (`ToolGrips` + `ToolHold`) y comparar cada GIF suyo cuadro por cuadro con
+  `sonda_gemini`. Coinciden.
+- **Lo que costó:**
+  - el golpe medido sin correr la animación: `seek` no pone la pose hasta que corre el esqueleto, así que la pose se arma
+    desde las pistas (`AnimProbe`);
+  - lo del hombro, que giraba con la clavícula;
+  - el herido al hombro, que de lejos quedaba enterrado.
+- **Los animales (lotes 3 y 4)** entraron directo. Las sondas dan los mismos chequeos con los viejos y con los nuevos.
+- **Los edificios (lotes 5 a 9, 57 modelos)** también. Se compararon los nodos con nombre (todos están, a menos de 5 cm),
+  una foto por modelo antes y después (`sonda_modelo`), la aldea entera (`sonda_vitrina`) y las sondas de cada edificio.
+- **Lo que costó con zsh:** una variable con espacios no se parte en palabras (`for n in $L`, `set -- $g`). Dos veces se le
+  pasó a una herramienta una lista como un solo nombre. Con zsh se usa `${=L}` o se escriben los nombres.
+
+## Casas con patio, caminos vestidos y los colores juntos (10 de diciembre, a la tarde)
+
+- **Los FPS.** Medido con la vitrina en alta, alternando las versiones dos veces cada una: los edificios de los lotes 5
+  a 9 costaban 7 % y las casas con patio otro 10 % (a 50 FPS en esta Mac). La causa eran los materiales: Gemini pinta
+  cada tono aparte y cada uno es un dibujo. Ahora **la importación junta los colores** (`addons/salmar_import`,
+  `ColorMerge`), antes de los niveles de detalle: 3,031 superficies de edificios quedan en 906, los dibujos bajan de
+  8,030 a 3,065 y los FPS suben de 50 a 57. Las fotos salen iguales. Por calidad: baja 82, media 70, alta 56.
+- **Lo que costó medir:** la primera medición dio 60 contra 140, al revés de lo esperable. macOS no dibuja una ventana
+  tapada, y con la sincronización vertical la que estaba al frente quedaba topada a 60. La vitrina ahora apaga tope y
+  sincronización, y dice `dibuja=false` cuando la ventana no dibujó.
+- **Las casas con patio (lote 0 v2).** Pegadas como dejaba el constructor, los patios se pisaban y la cerca caía sobre
+  el camino. El usuario eligió agrandar el terreno: la choza ocupa un radio de 4.5 m (PROPUESTO).
+  - La puerta queda en la cabaña (`"puerta"`), si no la gente entraba por la cerca.
+  - El camino se pega enfrente del patio. La sonda de caminos lo encontró: con el frente justo en el borde del círculo,
+    la curva se metía y decía "pisa una obra".
+  - El imán deja la cerca a ~1 m del camino.
+  - Pasa a POR_MEDIR: el barrio se estira.
+- **Los caminos vestidos (lotes 11 y 11 v2).** Los módulos 3D de Gemini van sobre lo pintado: rodadas, grava con su
+  hilera de piedras, adoquines con cordón. Suman faroles, hitos, alcantarillas, el poste del cruce y lo que espera una
+  mejora. Pedido del usuario: matas, pasto alto, helechos, brezo y flores en las orillas "para que no se vea simple".
+  Todo por celdas de 64 m. El empedrado de cerca cuesta 2 %.
+- **Lo que costó con las sondas:** `obra_bosque` fallaba en el lote y sola pasaba. El clic en Cancelar no llegaba: con
+  `Input.parse_input_event` el clic pasa por el sistema, y con seis ventanas de Godot abriéndose a la vez la de la sonda
+  pierde el foco. Ahora le entrega el clic directo a su ventana (`root.push_input`). Las otras sondas que hacen clic de
+  la misma manera pueden fallar igual con la máquina cargada: si una falla en el lote y sola pasa, mirar esto primero.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

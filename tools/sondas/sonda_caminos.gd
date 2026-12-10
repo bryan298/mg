@@ -167,7 +167,7 @@ func _process(_d: float) -> bool:
 			s.trabajo = float(m.sites.work_of(s))
 			s.estado = "lista"
 			m.sites.changed.emit(hut)
-			door = m.sites.door_of(s)
+			door = m.sites.sides_of(s)[0]   # adelante: la puerta, o el borde del patio en la casa con patio (10-dic); ahí se pega el camino
 			route = _route_to_door()
 			_check("hay por dónde llegar a la puerta", not route.is_empty())
 			tree_route = _route_through_tree(t.spawn, [])

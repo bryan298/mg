@@ -138,7 +138,7 @@ func test_lo_que_dice_el_panel() -> void:
 ## Lo del revisor: salar se anima con el golpe que se repite (no agachado quieto), y cuenta como
 ## moverse para el frío.
 func test_lo_del_revisor() -> void:
-	assert_eq(PeopleView.anim_for(false, {"k": "salar"}, 3.0), PeopleView.ANIM_CHOP)
+	assert_eq(PeopleView.anim_for(false, {"k": "salar"}, 3.0), PeopleView.ANIM_TABLE)   # sobre la mesa (el gesto de Gemini, 10-dic)
 	assert_eq(PeopleView.anim_for(false, {"k": "guardar_sal"}, 0.2), PeopleView.ANIM_TAKE)
 	var pp := People.new()
 	var p := _adult(pp, Vector3.ZERO)

@@ -338,6 +338,79 @@ necesidades, dónde estaba y la leña, la despensa y el agua de su casa). Leé t
 
 ---
 
+## FASE 16. Las fuentes de comida: medirlas y buscar otras (auditoría número 2)
+
+**Por qué:** el usuario quiere saber, fuente por fuente, cuánta comida da cada una, cuánto cuesta y si alguna sobra o no
+sirve. También quiere ideas de fuentes nuevas que **no le faciliten el juego**. Regla del usuario: el juego es de
+escasez y de decisiones; no se suman ayudas. Una fuente nueva tiene que pedir un precio: trabajo, tierra, distancia,
+riesgo, estación, que se pudra o que compita con otra cosa. Nunca "más comida gratis" ni algo que borre el hambre del
+invierno. Los números de equilibrio los decide el usuario: todo número tuyo va marcado PROPUESTO.
+
+**Qué leer:**
+- **Las comidas:** `src/people/people_balance.gd` (`FOODS`: cuánto sacia, sed, vida al aire; y cómo se pudre).
+- **Quién la produce:**
+  - `src/work/sites.gd` (`BUILDINGS`: los oficios con `cosecha` y `recetas`);
+  - `src/world/harvest.gd` (bayas, árboles, la pesca y cómo vuelven);
+  - `src/work/hunting.gd`, `src/work/wildlife.gd` y `src/world/wildlife_planner.gd` (la caza);
+  - `src/work/farming.gd`, `src/work/fields.gd` y `docs/SIEMBRA.md` (los campos);
+  - `src/work/livestock.gd` (huevos, leche, queso);
+  - `src/work/crafts.gd` (molino, panadería, ahumadero, saladero, salina);
+  - `src/work/stocks.gd` (pilas y despensas).
+- **Cómo y cuánto come la gente:** `src/people/decider.gd` y `docs/ALDEANOS.md` 5.37 (comer hasta llenarse).
+- **Lo que ya se pensó:**
+  - `docs/PLAN_COMIDA_PUESTOS.md`;
+  - `docs/investigacion/comida_ff_ml.md`, cómo resuelven la comida Farthest Frontier y Manor Lords, las referencias del
+    juego (no repitas lo que ya está ahí: sumá);
+  - `docs/investigacion/invierno.md`.
+
+**Excepción a la regla 1, solo en esta fase:**
+- Podés correr `tools/sondas/medir_comida.gd` (tres días del campamento) y UNA corrida de las cuatro aldeas, como en la
+  fase 15: `SALMAR_TMP=/tmp/salmar_gemini SALMAR_AGENTE=gem_ tools/sondas/aldea.sh 84 muestra:77 muestra:314
+  muestra:1234 muestra:4242`. Copia el árbol a `/tmp` y no toca el repo.
+- Una sola vez: la máquina es compartida.
+
+**Parte A. Medir lo que hay.** Por cada fuente:
+- quién la produce (oficio, puestos), qué pide (tierra, herramienta, otra comida, leña, sal) y cuánto da por trabajador y
+  por día en cada estación;
+- cuánto sacia, cuánto dura al aire y guardada, y cuánto se camina para traerla;
+- sus riesgos: lobos, jabalíes, frío, lluvia, que se agote y cuánto tarda en volver.
+
+Con eso:
+1. Una tabla: **a cuántas personas alimenta un trabajador** de esa fuente, por estación. Comparalo con lo que come una
+   persona por día (`FOODS` y el decider). Si el número sale del código y no de una corrida, decilo.
+2. En las cuatro aldeas, a los días 28, 56 y 84: qué parte de lo comido vino de cada fuente, cuánto se pudrió y cuánto
+   sobró. Si los registros no lo dicen, decí qué falta registrar.
+3. Las fuentes que **sobran** (alimentan a muchos por poco: facilitan el juego), las que **no sirven** (nadie las usa,
+   o cuestan más de lo que dan) y los **errores** que encuentres. Para los errores, el formato de la regla 8.
+
+**Parte B. Investigar otras fuentes.** Una aldea medieval de la costa, en un clima frío con invierno duro. Por cada
+candidata:
+- qué era de verdad, con la fuente histórica;
+- cómo sería en el juego: el oficio o la obra, la estación, lo que pide y con qué sistema existente se arma (Harvest,
+  Crafts, Livestock, la podredumbre, las estaciones);
+- **por qué no facilita el juego:** qué precio pide y qué decisión nueva le da al jugador;
+- qué arte haría falta (modelos, animaciones) y números PROPUESTOS.
+
+Ordená las 5 mejores y descartá en voz alta las que son comida gratis. Ideas para empezar (no es la lista, buscá más):
+- la huerta de la casa (las casas nuevas ya traen surcos en el patio: lote 0 v2);
+- marisqueo con la marea;
+- nasas y anguilas;
+- setas de otoño;
+- colmenas y miel;
+- cerdos en el bosque (la montanera con bellotas) y la matanza;
+- caza menor con lazos;
+- aves acuáticas;
+- frutos secos y harina de bellota en el hambre;
+- cebada y cerveza;
+- manzanos y sidra;
+- manteca;
+- algas.
+
+**El informe:** `revision_gemini_fase_16.md` en la raíz del repo, con la parte A (tabla y hallazgos) y la parte B
+(candidatas ordenadas). Al final, lo que revisaste y estaba bien.
+
+---
+
 ## Arte (aparte de las fases)
 
 Los modelos 3D y las animaciones también se los podemos dar. Ahí NO es solo lectura: trabaja en su propia rama.

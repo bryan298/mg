@@ -177,9 +177,9 @@ func _flat_tool(z_roads: Array) -> BuildTool:
 ## El imán suelta si su lugar no sirve y el del mouse sí: entre dos caminos paralelos a 9 m, la choza del
 ## medio entra, pero imantada pisaba el otro camino de los dos lados (solo se ponía con Ctrl).
 func test_el_iman_suelta_si_su_lugar_no_sirve_y_el_del_mouse_si() -> void:
-	var bt := _flat_tool([20.0, 29.0])
+	var bt := _flat_tool([20.0, 32.5])   # la choza con patio (10-dic, radio 4,5): entra justo entre dos caminos a 12,5 m
 	bt.yaw = 0.3
-	var mouse := Vector3(30, 1, 24.5)
+	var mouse := Vector3(30, 1, 26.2)
 	assert_eq(bt.check(mouse), "", "la choza entra en el medio")
 	var at := bt._aim(mouse)
 	assert_false(bt.snapped_road, "no se imanta")
@@ -193,9 +193,9 @@ func test_el_iman_suelta_si_su_lugar_no_sirve_y_el_del_mouse_si() -> void:
 	assert_true(one.snapped_road, "con lugar, se imanta")
 	assert_eq(one.check(one._aim(Vector3(30, 1, 23.5))), "")
 	# Si no sirve ninguno, el imán (como antes)
-	var tight := _flat_tool([20.0, 26.0])
+	var tight := _flat_tool([20.0, 29.0])
 	tight.yaw = 0.3
-	tight._aim(Vector3(30, 1, 23.0))
+	tight._aim(Vector3(30, 1, 24.5))
 	assert_true(tight.snapped_road, "si el del mouse tampoco sirve, manda el imán")
 	tight._release_snap()
 	assert_almost_eq(tight.yaw, 0.3, 0.0001, "y al soltarse vuelve el giro de antes")

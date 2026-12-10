@@ -43,6 +43,27 @@ var _dash_mat: StandardMaterial3D = null
 var _stake_mesh: BoxMesh = null
 var _dash_mesh: BoxMesh = null
 static var _rock_meshes: Array = []   ## las piedritas del suelo (cargadas una vez)
+## Lo que viste los caminos (10-dic, RoadDressing): los módulos de Gemini, sus props y las matas de la orilla.
+## Se dibuja por celdas del mundo (un MultiMesh por modelo y por celda: los dibujos no crecen con los caminos)
+## y se rehace entero cuando cambia un camino, se pone o se quita una obra o un campo (cuesta pocos ms).
+const DRESS_CELL: float = 64.0
+const DRESS_VIEW: float = 150.0      ## hasta dónde se ve la superficie y los bordes (de lejos queda lo pintado)
+const DRESS_VIEW_PROPS: float = 260.0
+const DRESS_VIEW_PLANTS: float = 210.0
+const LAMP_GLOW := [0.0, 3.2]        ## el vidrio del farol, de día y de noche (emission_energy)
+var vegetation: VegetationView = null   ## las plantas de la orilla salen de acá (viento, estaciones y nieve, como las del campo)
+var sites: Sites = null                 ## no van matas adentro de una obra ni de su patio
+var fields: Fields = null               ## ni en un campo
+var night_now: Callable = Callable()    ## cuánto es de noche (0 … 1): los faroles
+var dress_stats := {"items": 0, "celdas": 0, "dibujos": 0, "ms": 0}
+var _dress_dirty := true
+var _dress_sig := ""
+var _dress_check := 0.0
+var _dress_root: Node3D = null
+var _lamp_mats: Array = []
+var _lamp_t := 0.0
+static var _modules := {}              ## modelo → [[Mesh, Transform3D local], …]
+var _stake_glb: Mesh = null            ## la estaca de Gemini (lote 11): reemplaza la caja
 
 func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 	roads = p_roads
@@ -62,6 +83,11 @@ func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 	_stake_mesh.size = Vector3(0.09, 0.7, 0.09)
 	_dash_mesh = BoxMesh.new()
 	_dash_mesh.size = Vector3(0.12, 0.02, 0.55)
+	var stake: Array = _module("estaca_camino")
+	if not stake.is_empty(): _stake_glb = stake[0][0]
+	_dress_root = Node3D.new()
+	_dress_root.name = "Adornos"
+	add_child(_dress_root)
 	if roads: roads.changed.connect(func(id: int): _dirty[id] = true)
 	_dirty[-1] = true
 
@@ -69,8 +95,21 @@ func setup(p_roads: Roads, p_terrain: TerrainData, p_grass: GrassView) -> void:
 func _exit_tree() -> void:
 	if mask: RenderingServer.global_shader_parameter_set("global_road_tex", ImageTexture.create_from_image(Image.create(1, 1, false, Image.FORMAT_RGBA8)))
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not _dirty.is_empty() or _grass_left: refresh()
+	_dress_check -= delta
+	if _dress_check <= 0.0:   # ¿se puso o se quitó una obra o un campo? (una vez por segundo: las matas que pisaban)
+		_dress_check = 1.0
+		var sig := _world_sig()
+		if sig != _dress_sig:
+			_dress_sig = sig
+			_dress_dirty = true
+	if _dress_dirty: _rebuild_dressing()
+	_lamp_t -= delta
+	if _lamp_t <= 0.0 and not _lamp_mats.is_empty():
+		_lamp_t = 0.5
+		var night: float = night_now.call() if night_now.is_valid() else 0.0
+		for mat in _lamp_mats: (mat as BaseMaterial3D).emission_energy_multiplier = lerpf(LAMP_GLOW[0], LAMP_GLOW[1], night)
 
 ## Rehace lo que cambió (lo llama `_process`; las sondas también, para no esperar un cuadro). El pasto
 ## se saca de a GRASS_PER_FRAME tramos por cuadro; con `all_grass`, todo ya.
@@ -86,8 +125,10 @@ func refresh(all_grass: bool = false) -> void:
 	var repaint: Array = []   # rectángulos del mundo para repintar
 	var regrass := {}         # los que tienen que volver a sacar el pasto: los vecinos de uno que lo devolvió
 	var reach := Roads.HALF + RoadMask.FRINGE_OUT
+	var dressed := false   # cambió lo que se ve de algún camino (el revisor: con cada avance de obra se rehacía todo)
 	for id in _nodes.keys():
 		if alive.has(id): continue
+		dressed = true
 		if bool(_nodes[id].get("painted", false)): repaint.append(_nodes[id].get("box", Rect2()))   # solo si tenía algo pintado
 		_give_back(id, regrass)
 		(_nodes[id].root as Node).queue_free()
@@ -110,6 +151,7 @@ func refresh(all_grass: bool = false) -> void:
 		var key := visual_key(r)
 		if String(e.key) != key:
 			e.key = key
+			dressed = true
 			_rebuild_plan(r, e)
 			var levels: Array = (r.tramos as Array).map(func(t): return int(t.nivel))
 			var any_now := levels.any(func(l): return int(l) >= 0)
@@ -127,6 +169,7 @@ func refresh(all_grass: bool = false) -> void:
 		var any_done := roads.roads.any(func(o): return (o.tramos as Array).any(func(t): return int(t.nivel) >= 0))
 		repaint = [Rect2(0, 0, mask.n * RoadMask.M_PER_PX, mask.n * RoadMask.M_PER_PX)] if any_done or _painted_once else []
 	if not repaint.is_empty(): _repaint(merged(repaint))
+	if all or dressed: _dress_dirty = true
 	dead_ends = ends_of(roads.roads, roads.nodes).sin_salida
 	for r in roads.roads:   # lo hecho que todavía tiene pasto (también lo de los vecinos que lo devolvieron)
 		if _nodes.has(int(r.id)): _clear_grass(r, _nodes[int(r.id)])
@@ -297,7 +340,7 @@ func _rebuild_plan(r: Dictionary, e: Dictionary) -> void:
 		var t: Dictionary = r.tramos[k]
 		if int(t.nivel) >= 0: continue
 		_planned(path, Roads.samples_of(path, float(t.a), float(t.b)), stakes, dashes, k == 0, k == (r.tramos as Array).size() - 1)
-	if not stakes.is_empty(): root.add_child(_multi("Estacas", _stake_mesh, _stake_mat, stakes))
+	if not stakes.is_empty(): root.add_child(_multi("Estacas", _stake_glb if _stake_glb else _stake_mesh, null if _stake_glb else _stake_mat, stakes, _stake_glb != null))
 	if not dashes.is_empty(): root.add_child(_multi("Plan", _dash_mesh, _dash_mat, dashes))
 	# Las piedras (13c): sueltas en la orilla de la grava y la pila de lo que espera cada tramo que se mejora
 	var rocks: Array = [[], []]
@@ -328,7 +371,7 @@ func _planned(path: PackedVector3Array, idx: Array, stakes: Array, dashes: Array
 		if i % every_s == 0 or at_end:
 			for s in [side, -side]:
 				var q: Vector3 = p + s
-				stakes.append(Transform3D(Basis(Vector3.UP, float(i) * 0.7), Vector3(q.x, _height(q) + 0.3, q.z)))
+				stakes.append(Transform3D(Basis(Vector3.UP, float(i) * 0.7), Vector3(q.x, _height(q) + (-0.04 if _stake_glb else 0.3), q.z)))   # la de Gemini, con la base en 0
 		if i % every_d == 0:
 			for s in [side * 0.92, -side * 0.92]:
 				var q: Vector3 = p + s
@@ -439,3 +482,226 @@ func _return_grass(e: Dictionary) -> void:
 		GrassView.hide_list(e.hidden[k], true)
 		stats.pasto -= (e.hidden[k] as Array).size()
 	e.hidden = {}
+
+# ── Lo que viste los caminos (10-dic, RoadDressing) ─────────────────────
+
+## Las mallas de un modelo de assets/roads (o una planta "veg:<tipo>" de la vegetación), con su transform local.
+func _module(m: String) -> Array:
+	if m.begins_with("veg:"):
+		return vegetation.parts_of(m.trim_prefix("veg:")) if vegetation else []
+	if _modules.has(m): return _modules[m]
+	var out: Array = []
+	var path := RoadDressing.DIR % m
+	if ResourceLoader.exists(path):
+		var root: Node3D = (load(path) as PackedScene).instantiate()
+		for mi in root.find_children("*", "MeshInstance3D", true, false):
+			if (mi as MeshInstance3D).mesh == null: continue
+			var xf := Transform3D()
+			var n: Node = mi
+			while n != null and n != root:
+				xf = (n as Node3D).transform * xf
+				n = n.get_parent()
+			out.append([(mi as MeshInstance3D).mesh, xf])
+		root.free()
+	_modules[m] = out
+	return out
+
+## Lo que cambia las orillas sin cambiar un camino: las obras (y sus patios) y los campos que hay.
+func _world_sig() -> String:
+	var a := 0
+	if sites:
+		for s in sites.sites: a = a * 31 + int(s.id) + 7 * int(String(s.tipo).hash() & 0xFF)
+	var f := 0
+	if fields:
+		for fl in fields.fields: f = f * 31 + hash(str(Fields.outline(fl)))   # un campo que cambió de forma (el revisor)
+	return "%d|%d|%d|%d" % [sites.sites.size() if sites else -1, a, fields.fields.size() if fields else -1, f]
+
+## El marco del camino en `p` (mirando a lo largo de `along`), inclinado como el terreno: [Basis, altura].
+func _frame(p: Vector3, along: Vector3) -> Array:
+	var side := along.cross(Vector3.UP).normalized()
+	var f := p + along * 1.0
+	var bk := p - along * 1.0
+	var r := p + side * 1.0
+	var l := p - side * 1.0
+	var hf := _height(f)
+	var hb := _height(bk)
+	var hr := _height(r)
+	var hl := _height(l)
+	var t := (Vector3(f.x, hf, f.z) - Vector3(bk.x, hb, bk.z)).normalized()
+	var n := (Vector3(r.x, hr, r.z) - Vector3(l.x, hl, l.z)).normalized()
+	var u := n.cross(t).normalized()
+	n = t.cross(u).normalized()
+	return [Basis(t, u, n), (hf + hb + hr + hl) * 0.25]
+
+## ¿Cae en otro camino (a menos de `pad` de su borde)? Devuelve el nivel de ese tramo y su id, o [-2, -1].
+func _other_road_at(q: Vector3, own_id: int, boxes: Dictionary, pad: float) -> Array:
+	var best := [-2, -1]
+	for o in roads.roads:
+		var oid := int(o.id)
+		if oid == own_id or not (boxes[oid] as Rect2).has_point(Vector2(q.x, q.z)): continue
+		var near: Dictionary = Roads.nearest_on(o.puntos, q)
+		if float(near.d) >= Roads.HALF + pad: continue
+		var lvl := -1
+		for t in o.tramos:
+			if float(near.s) >= float(t.a) - 0.01 and float(near.s) <= float(t.b) + 0.01: lvl = maxi(lvl, int(t.nivel))
+		if lvl > int(best[0]) or (lvl == int(best[0]) and oid < int(best[1])): best = [lvl, oid]
+	return best
+
+var _field_lines: Array = []   ## [[contorno, caja]] de los campos, armados una vez por rehecho (el revisor)
+
+## ¿Una planta de la orilla pisaría algo? (una obra o su patio, un muro, un campo, el agua o la pendiente)
+func _plant_blocked(q: Vector3) -> bool:
+	if terrain and (terrain.is_water(q.x, q.z) or terrain.layer_at("lake", q.x, q.z) > 0.15 or terrain.slope_deg(q.x, q.z) > 32.0): return true
+	if sites:
+		for s in sites.sites:
+			var c: Vector3 = s.pos
+			if absf(c.x - q.x) > 26.0 or absf(c.z - q.z) > 26.0: continue
+			if Sites.edge_dist(s, q) < 0.4: return true
+	for fl in _field_lines:
+		if not (fl[1] as Rect2).has_point(Vector2(q.x, q.z)): continue
+		if FieldShape.distance_to(fl[0], q) < 0.6: return true
+	return false
+
+## Rehace todo lo que viste los caminos: junta lo de cada tramo (RoadDressing), lo apoya en el terreno, saca
+## lo que pisa otra cosa y lo reparte por celdas, un MultiMesh por modelo y celda.
+func _rebuild_dressing() -> void:
+	_dress_dirty = false
+	if roads == null or _dress_root == null: return
+	var t0 := Time.get_ticks_msec()
+	for c in _dress_root.get_children():
+		_dress_root.remove_child(c)
+		c.queue_free()
+	_lamp_mats.clear()
+	_field_lines.clear()
+	if fields:
+		for f in fields.fields:
+			var o: Array = Fields.outline(f)
+			var box := Rect2(Vector2(o[0].x, o[0].z), Vector2.ZERO)
+			for c in o: box = box.expand(Vector2(c.x, c.z))
+			_field_lines.append([o, box.grow(1.0)])
+	var boxes := {}
+	for o in roads.roads: boxes[int(o.id)] = Roads.box_of(o.puntos, Roads.HALF + 1.5)
+	var crossings: Array = ends_of(roads.roads, roads.nodes).cruces
+	var cells := {}     # Vector2i → {modelo: [[Transform3D, Color]]}
+	var count := 0
+	for r in roads.roads:
+		var path: PackedVector3Array = r.puntos
+		if path.size() < 2: continue
+		var step := Roads.length_of(path) / maxf(path.size() - 1, 1)
+		var cum := PackedFloat32Array([0.0])   # los largos acumulados: el punto a `s` sin recorrer el camino entero (el revisor)
+		for i in range(1, path.size()): cum.append(cum[i - 1] + Vector2(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z).length())
+		var own := int(r.id)
+		var list: Array = []
+		for k in (r.tramos as Array).size():
+			list.append_array(RoadDressing.items(r, k))
+			list.append_array(RoadDressing.heap_items(r, k))
+		for it in list:
+			var m := String(it.m)
+			var s := float(it.s)
+			var j := clampi(int(round(s / maxf(step, 0.1))), 0, path.size() - 1)
+			var along := Roads.dir_at(path, j)
+			var p := _at_s(path, cum, s) + along.cross(Vector3.UP).normalized() * float(it.lado)
+			var plant := bool(it.get("planta", false))
+			var other := _other_road_at(p, own, boxes, 0.25 if plant or not RoadDressing.is_surface(m) else -0.4)
+			if plant:   # ni en otro camino, ni en un cruce, ni encima de algo
+				if int(other[1]) >= 0 or _plant_blocked(p): continue
+				if _near_own(path, j, p, Roads.HALF + 0.3): continue   # en una curva cerrada, la orilla de un lado cae sobre el camino
+				var near_cross := false
+				for c in crossings: if Vector2(c.x - p.x, c.z - p.z).length() < Roads.HALF + 2.5: near_cross = true
+				if near_cross: continue
+			elif RoadDressing.is_surface(m):   # la superficie: en un cruce, una sola (RoadDressing.surface_wins)
+				var lvl := -1
+				for tr in r.tramos: if s >= float(tr.a) and s <= float(tr.b): lvl = int(tr.nivel)
+				if int(other[1]) >= 0 and not RoadDressing.surface_wins(lvl, own, int(other[0]), int(other[1])): continue
+			else:   # bordes y props: no adentro de otro camino ni de una obra
+				if int(other[1]) >= 0: continue
+				if sites and m != "cordon_adoquin_3d" and m != "grava_borde_piedras":
+					var hit := false
+					for st in sites.sites:
+						var c: Vector3 = st.pos
+						if absf(c.x - p.x) < 26.0 and absf(c.z - p.z) < 26.0 and Sites.edge_dist(st, p) < 0.2: hit = true
+					if hit: continue
+			var xf: Transform3D
+			if plant:
+				xf = Transform3D(Basis(Vector3.UP, float(it.giro)).scaled(Vector3.ONE * float(it.esc)), Vector3(p.x, _height(p) + float(it.y), p.z))
+			else:
+				var fr := _frame(p, along)
+				var rot := float(it.giro) + (PI * 0.5 if String(it.get("eje", "x")) == "z" else 0.0)
+				xf = Transform3D((fr[0] as Basis) * Basis(Vector3.UP, rot).scaled(Vector3.ONE * float(it.esc)), Vector3(p.x, float(fr[1]) + float(it.y), p.z))
+			var cell := Vector2i(floori(p.x / DRESS_CELL), floori(p.z / DRESS_CELL))
+			if not cells.has(cell): cells[cell] = {}
+			if not cells[cell].has(m): cells[cell][m] = []
+			var hsh := VegetationView.plant_hash(p) if plant else Vector2.ZERO
+			cells[cell][m].append([xf, Color(hsh.x, hsh.y, 0.0, 0.0)])
+			count += 1
+	# los cruces (lote 11): el poste indicador en una esquina libre; en el empedrado, bolardos en las otras
+	for c in crossings:
+		var lvl := -1
+		for r in roads.roads:
+			var near: Dictionary = Roads.nearest_on(r.puntos, c)
+			if float(near.d) > 0.5: continue
+			for tr in r.tramos: if float(near.s) >= float(tr.a) - 0.5 and float(near.s) <= float(tr.b) + 0.5: lvl = maxi(lvl, int(tr.nivel))
+		if lvl < 0: continue
+		var placed := 0
+		for k in 8:
+			var a := float(k) * PI * 0.25 + PI * 0.125
+			var q: Vector3 = c + Vector3(cos(a), 0.0, sin(a)) * (Roads.HALF + 1.1)
+			if int(_other_road_at(q, -1, boxes, 0.35)[1]) >= 0 or _plant_blocked(q): continue
+			var m := "poste_cruce" if placed == 0 else "bolardo_piedra"
+			if placed > 0 and lvl < 2: break
+			var cell := Vector2i(floori(q.x / DRESS_CELL), floori(q.z / DRESS_CELL))
+			if not cells.has(cell): cells[cell] = {}
+			if not cells[cell].has(m): cells[cell][m] = []
+			cells[cell][m].append([Transform3D(Basis(Vector3.UP, -a + PI * 0.5), Vector3(q.x, _height(q) - 0.04, q.z)), Color(0, 0, 0, 0)])
+			count += 1
+			placed += 1
+			if placed >= 3: break
+	# los MultiMesh: uno por modelo (por parte del modelo) y por celda
+	var draws := 0
+	var snow := SnowCover.material()
+	for cell in cells:
+		for m in cells[cell]:
+			var plant: bool = String(m).begins_with("veg:")
+			var parts := _module(String(m))
+			var inst: Array = cells[cell][m]
+			for part in parts:
+				var mm := MultiMesh.new()
+				mm.transform_format = MultiMesh.TRANSFORM_3D
+				mm.use_custom_data = plant
+				mm.mesh = part[0]
+				mm.instance_count = inst.size()
+				for i in inst.size():
+					mm.set_instance_transform(i, (inst[i][0] as Transform3D) * (part[1] as Transform3D))
+					if plant: mm.set_instance_custom_data(i, inst[i][1])
+				var mmi := MultiMeshInstance3D.new()
+				mmi.name = "%s_%d_%d" % [String(m).replace(":", "_"), cell.x, cell.y]
+				mmi.multimesh = mm
+				var shadow: bool = String(m) in RoadDressing.SHADOWS or String(m) in ["veg:mata_a", "veg:mata_b"]
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.visibility_range_end = DRESS_VIEW_PLANTS if plant else (DRESS_VIEW_PROPS if String(m) in RoadDressing.SHADOWS else DRESS_VIEW)
+				if not plant: mmi.material_overlay = snow   # la nieve encima, como en las obras
+				_dress_root.add_child(mmi)
+				draws += (part[0] as Mesh).get_surface_count()
+				if String(m) == "farol_camino":
+					for si in (part[0] as Mesh).get_surface_count():
+						var mat := (part[0] as Mesh).surface_get_material(si) as BaseMaterial3D
+						if mat and mat.emission_enabled and not mat in _lamp_mats: _lamp_mats.append(mat)
+	_lamp_t = 0.0
+	dress_stats = {"items": count, "celdas": cells.size(), "dibujos": draws, "ms": Time.get_ticks_msec() - t0}
+
+## El punto a `s` metros del comienzo, con los largos acumulados (búsqueda binaria).
+static func _at_s(path: PackedVector3Array, cum: PackedFloat32Array, s: float) -> Vector3:
+	var i := clampi(cum.bsearch(s), 1, path.size() - 1)
+	var l := cum[i] - cum[i - 1]
+	return path[i - 1].lerp(path[i], clampf((s - cum[i - 1]) / maxf(l, 1e-6), 0.0, 1.0))
+
+## ¿Cae a menos de `d` del mismo camino, mirando solo las muestras cerca de la `j` (±20)?
+static func _near_own(path: PackedVector3Array, j: int, p: Vector3, d: float) -> bool:
+	var q := Vector2(p.x, p.z)
+	for i in range(maxi(1, j - 20), mini(path.size(), j + 21)):
+		var a := Vector2(path[i - 1].x, path[i - 1].z)
+		var b := Vector2(path[i].x, path[i].z)
+		var ab := b - a
+		var t := clampf((q - a).dot(ab) / maxf(ab.length_squared(), 1e-9), 0.0, 1.0)
+		if (a + ab * t).distance_to(q) < d: return true
+	return false

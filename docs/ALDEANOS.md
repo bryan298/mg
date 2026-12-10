@@ -1863,6 +1863,62 @@ Cinco partes trabajadas en paralelo (A almacenes, B intemperie, C carteles y pro
   - **Curandera:** el herido llegó a la cama cuando a ella le apuraban el hambre y el sueño, y lo curó tarde. Ahora la sonda le llena las necesidades antes, porque lo que prueba es la cama.
   - **Queda como comportamiento:** la curandera come y duerme antes de curar a un herido en su cama, y si tarda más que las 8 horas de reposo, el herido se levanta sin curar.
 
+### 5.61 Los modelos de Gemini: aldeanos, herramientas, animales y edificios (lotes 2 a 9) (10 de diciembre; el usuario: "quiero que se vean tal cual las hizo Gemini")
+
+Gemini rehízo los modelos en Blender y los entrega por lotes (contrato en `docs/CONTRATO_GEMINI.md`). Los lotes 0 y 1 (la
+casa y las viviendas) los descartó el usuario: hay que rediseñarlos.
+
+- **Lote 2A, los 6 aldeanos:** con 28 animaciones cada uno. Tienen el mismo esqueleto y las mismas posiciones de reposo,
+  un hueso por vértice y los mismos materiales que se tiñen.
+  - Gemini rehízo también las 19 de siempre (dijo "intactas", y lo eran respecto de su versión anterior, no del juego).
+    Con sus herramientas se ven como en sus GIF, así que entran como las hizo.
+- **Lote 2B, las 18 herramientas:** en `assets/props/herramientas/`. Las ubica `ToolHold` (el último modificador del
+  esqueleto) con la regla de agarre de Gemini (`ToolGrips.GRIPS`).
+  - La regla se arma con las manos, el antebrazo y el adelante del cuerpo, y se recalcula en cada cuadro.
+  - Cada regla dice para qué gestos sirve (`anims`). Con otro gesto, o con lo que Gemini no hizo (el mayal), va la de
+    antes, la que el juego arma por código.
+  - La caña lleva el sedal desde su punta.
+- **Las animaciones nuevas, conectadas:**
+  - martillar (`Building_6`) al construir, `curar` al curar y `mesa_trabajo` al carnear y salar;
+  - `duelo` junto a la tumba;
+  - `dormir` en el suelo y en la manta, y `caido` (el cuerpo va derecho y la animación lo acuesta);
+  - `cargado_herido`, apoyado en el cuello del que lo rescata y girado 90°;
+  - `caminar_cargado`, con lo del hombro donde lo puso Gemini y sujetado con la mano;
+  - `empujar_carretilla`, con la carretilla a 1,38 m;
+  - `calentarse` afuera.
+  - Si un modelo no trae alguna, va la de antes (`FALLBACK`, por modelo).
+- **El golpe** (astillas y el polvo de la obra) lo mide el juego al cargar el modelo (`AnimProbe.hit_phase`): con el
+  talar de Gemini, 0,475; con su martillar, 0,425.
+- **Lotes 5 a 9, los edificios:** 57 modelos, entre ellos:
+  - el ayuntamiento en sus 5 niveles, la campana, la empalizada, el portón y la torre;
+  - la producción, los talleres, la industria y los corrales;
+  - el mercado, el cementerio, el muelle, la guarida, el revolcadero y la ruina del faro.
+
+  Cada uno conserva todos los nodos con nombre que el código busca (`Puesto`, `Escalera`, `Hoja_izq`/`Hoja_der`,
+  `Campana`/`Soga`/`Toca`, los `Nivel_*` y el `Andamio` de los puestos, las etapas de la carbonera, la mina, la tumba y
+  la fosa), a menos de 5 cm de donde estaban. Tienen la misma planta y de 3 a 5 veces más detalle; el ayuntamiento suma
+  una `Luz`, que el juego deja apagada (solo prende la de las casas). Se compararon modelo por modelo con
+  `sonda_modelo` (antes y después) y en la aldea entera con `sonda_vitrina`. Cambios de estilo de Gemini: la torre es
+  más alta (el vigía sigue a 4 m), el revolcadero perdió el tronco caído y el muelle se ve recién sobre el agua.
+- **Lotes 3 y 4, los animales:** lobo, jabalí, buey, cabra, ciervo, cierva y gallina. Tienen los mismos esqueletos y las
+  mismas animaciones con retoques (sobre todo el paso). El lobo y el jabalí suman `sentado` y `sentarse`, que el juego
+  todavía no usa. Siguen los materiales que tiñe el corral (`Pluma` y `Pelaje`).
+- **Cómo se verificó:**
+  - `sonda_gemini` repite cada GIF de Gemini en el juego, con los mismos modelos, giros, fase y herramienta, para
+    ponerlo al lado de su cuadro;
+  - las sondas de cada oficio en el juego de verdad;
+  - un revisor independiente, cuyos 8 hallazgos están arreglados: el herido enterrado de lejos, el cuello alto, el
+    mercader y el buey "cargados", las habas con nabo, la pala en el aire, la caña del cuerpo reusado y el hombro que
+    giraba con la clavícula;
+  - la suite y el lote de cierre (sin cambios en las fotos de regresión, 84 FPS).
+- **Para más adelante (decisión del usuario, 10-dic):** 5 de las 28 animaciones no se conectaron porque el juego no tiene ese momento:
+  - `Run_5`, correr al huir;
+  - `Dead_1`, caer al morir;
+  - `shot_arrow`, el cazador sigue con su propio sistema de poses (`Archer`);
+  - `tajo` y `estocada`, al pelear se usa el golpe de talar.
+- **Queda menor:** `cargado_herido` (1 s) no sigue el paso del que lo carga, así que el rebote no coincide.
+  `BoneBake` hornea 23 animaciones en vez de 14 (de 5,8 a 9,3 MB de texturas, los 6 modelos).
+
 ## 6. Las decisiones (aprobadas el 2 de diciembre de 2026)
 
 **Quedó así:** A, trabajo por persona; B, 1 año de juego son 5 años de vida; C, los cupos se llenan solos y lo que fija el jugador no se toca.

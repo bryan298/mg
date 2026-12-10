@@ -47,6 +47,11 @@ primera tanda 158/31 · cierre de la auditoría 1 143/22. La pausa de
     invierno, ir y volver a la comida desde ahí cuesta más calor del que se tiene: muere de sed, de hambre o de frío según
     el azar. **Decidido (usuario, 10-dic, "camino 2"):** es problema del jugador; el jugador emulado ya no la hace
     (`casapesca=aldea` la vuelve a hacer). **Falta medir** las 4 aldeas sin ella, junto con lo próximo que se cambie.
+  - **Las casas con patio** (10-dic, lote 0 v2 de Gemini; decisión del usuario): el radio de la choza pasó de 2,4 a 4,5 m
+    (PROPUESTO), así entra el patio con cerca. Las casas quedan a 10,8 m entre sí en vez de 6,8, y la cerca a ~1 m del
+    camino (el imán, `BuildTool.YARD_GAP`). La puerta sigue donde estaba (`"puerta": 3.1`). El barrio se estira: mirar
+    cuánto más se camina a comer, al pozo y al trabajo (las muertes de frío y de sed de ida y vuelta) y si el jugador
+    emulado sigue encontrando lugar para las casas (con radio 4,5 en la vitrina entran 23 chozas donde entraban 30).
   - el jugador emulado no mejora graneros ni elige recetas ni apaga lo que guarda un almacén (no lo sabe hacer): esas
     tres cosas solo se prueban en las pruebas y jugando.
 

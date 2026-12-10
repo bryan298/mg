@@ -32,9 +32,15 @@ var shots: Array = []
 var shot_i := 0
 var WallsC = null
 var market_id := -1
+var measure := false   ## medir=1: los FPS de cada vista
+var meas_t := 0
+var meas_n := 0
+var meas_gpu := 0.0
+var meas_draw := true
 
 func _initialize() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)
+	measure = "medir=1" in OS.get_cmdline_user_args()
 	change_scene_to_file("res://src/main/main.tscn")
 func _shot(n: String) -> void:
 	for c in m.get_children(): if c is CanvasLayer: c.visible = false
@@ -277,6 +283,7 @@ func _process(_d: float) -> bool:
 			var summary: Array = []
 			for k in placed: summary.append("%s %d" % [k, (placed[k] as Array).size()])
 			print("LA ALDEA: %d personas · %d camas · %d obras · %s" % [m.people.all().size(), beds, m.sites.sites.size(), ", ".join(summary)])
+			print("CAMINOS VESTIDOS: %s" % str(m.roads_view.dress_stats))   # los módulos, props y matas (10-dic, RoadDressing)
 			clock.hour = 6.0
 			clock.running = true
 			clock.set_speed(4.0)
@@ -330,6 +337,31 @@ func _process(_d: float) -> bool:
 			fase = 5
 		5:
 			if _wait(1600): return false
+			if measure:   # medir=1: los FPS de esta vista, 2 s de tiempo real, y lo que se dibuja (10-dic: los modelos de Gemini)
+				if meas_t == 0:
+					var q := ""   # calidad=baja|media|alta: la de los ajustes, sin guardarla (10-dic)
+					for arg in OS.get_cmdline_user_args(): if arg.begins_with("calidad="): q = arg.trim_prefix("calidad=")
+					if q != "" and m.graphics.quality != q:
+						m.graphics.quality = q
+						m.graphics.apply()
+					Engine.max_fps = 0   # sin tope ni sincronización: si no, la pantalla topa a 60 solo cuando la ventana está al frente
+					DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+					RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+					meas_t = Time.get_ticks_msec()
+					meas_n = 0
+					meas_gpu = 0.0
+					meas_draw = DisplayServer.window_can_draw()
+					return false
+				meas_n += 1
+				meas_gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
+				meas_draw = meas_draw and DisplayServer.window_can_draw()
+				if Time.get_ticks_msec() - meas_t < 2000: return false
+				var fps := float(meas_n) * 1000.0 / float(Time.get_ticks_msec() - meas_t)
+				# La GPU por cuadro no depende de que la ventana esté a la vista; los FPS sí (macOS no dibuja una ventana tapada)
+				print("FPS %s %.1f calidad=%s gpu_ms=%.2f dibuja=%s tope=%d vsync=%d triangulos=%d dibujos=%d" % [String(shots[shot_i][0]).trim_suffix(".png"), fps, m.graphics.quality, meas_gpu / maxf(1.0, float(meas_n)), str(meas_draw), Engine.max_fps, DisplayServer.window_get_vsync_mode(),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
+					RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+				meas_t = 0
 			_shot(String(shots[shot_i][0]))
 			shot_i += 1
 			fase = 4

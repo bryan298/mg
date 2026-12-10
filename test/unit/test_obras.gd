@@ -307,7 +307,9 @@ func test_en_la_choza_duermen_los_suyos() -> void:
 	s.work(id, 999.0, 9)
 	assert_eq(sim.tent_of(p), Sites.door_of(s.get_site(id)), "terminada, duerme en la choza")
 	assert_eq(sim.bed_name(p), "su choza")
-	assert_gt(Sites.door_of(s.get_site(id)).distance_to(s.get_site(id).pos), Sites.BUILDINGS.choza.radio, "la puerta, afuera")
+	# la puerta, afuera de la cabaña (su planta): con el patio (10-dic) queda adentro del radio, en la cabaña
+	assert_gt(Sites.door_of(s.get_site(id)).distance_to(s.get_site(id).pos), float(Sites.BUILDINGS.choza.solido[1]) * 0.5 + Sites.SOLID_PAD, "la puerta, afuera de la cabaña")
+	assert_lt(Sites.door_of(s.get_site(id)).distance_to(s.get_site(id).pos), Sites.BUILDINGS.choza.radio, "y adentro del patio")
 
 ## La choza terminada se recorta con su planta (un rectángulo girado como la casa), no con un
 ## círculo de 2,4 m que dejaba las esquinas afuera (pulido del 3-dic).

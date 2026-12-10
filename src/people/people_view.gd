@@ -40,13 +40,38 @@ const ANIM_SIT := "sentado"         ## el herido sentado a la mesa de la curande
 const ANIM_GRIEF := "duelo"         ## arrodillado junto a la tumba (11.5·4d; si el modelo no la trae, quieto)
 const BELL_PULL_EVERY: float = 1.15   ## la campana (12c-3): cada cuánto tira de la soga
 const BELL_PULL_S: float = 0.8
-const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF, ANIM_SIT]
-const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF, ANIM_SIT]   ## agarrar se hace una vez
+## Las de los oficios que hizo Gemini (lote 2A, 10-dic): martillar al construir, vendar al curar, la mesa al carnear y salar
+const ANIM_BUILD := "Building_6"
+const ANIM_HEAL := "curar"
+const ANIM_TABLE := "mesa_trabajo"
+## Y las del cuerpo entero (las 9 nuevas de Gemini): el cuerpo va derecho y la animación lo acuesta, lo cuelga o lo agacha
+const ANIM_SLEEP := "dormir"              ## durmiendo en el suelo o en su manta
+const ANIM_FALLEN := "caido"              ## herido en el suelo
+const ANIM_CARRIED := "cargado_herido"    ## el herido al hombro de quien lo rescata
+const ANIM_PUSH := "empujar_carretilla"   ## caminando con la carretilla (las manos en las manijas)
+const ANIM_CARRY_WALK := "caminar_cargado"   ## caminando con algo al hombro (o al herido)
+const ANIM_WARM := "calentarse"           ## frotándose las manos, afuera
+const ANIMS := [ANIM_WALK, ANIM_IDLE, ANIM_TAKE, ANIM_EAT, ANIM_CHOP, ANIM_FISH, ANIM_REEL, ANIM_RAKE, ANIM_DIG, ANIM_SOW, ANIM_REAP, ANIM_PULL, ANIM_GRIEF, ANIM_SIT,
+	ANIM_BUILD, ANIM_HEAL, ANIM_TABLE, ANIM_SLEEP, ANIM_FALLEN, ANIM_CARRIED, ANIM_PUSH, ANIM_CARRY_WALK, ANIM_WARM]
+const LOOPED := [ANIM_WALK, ANIM_IDLE, ANIM_EAT, ANIM_CHOP, ANIM_GRIEF, ANIM_SIT, ANIM_BUILD, ANIM_HEAL, ANIM_TABLE,
+	ANIM_SLEEP, ANIM_FALLEN, ANIM_CARRIED, ANIM_PUSH, ANIM_CARRY_WALK, ANIM_WARM]   ## agarrar se hace una vez
+const WALKING_ANIMS := [ANIM_WALK, ANIM_PUSH, ANIM_CARRY_WALK]   ## las que van al paso de la persona (el mismo largo de paso: Gemini)
+## Si un modelo no trae una animación, la de antes (los modelos de antes del 10-dic, o una entrega a medias)
+const FALLBACK := {ANIM_GRIEF: ANIM_IDLE, ANIM_BUILD: ANIM_CHOP, ANIM_HEAL: ANIM_REAP, ANIM_TABLE: ANIM_CHOP,
+	ANIM_SLEEP: ANIM_IDLE, ANIM_FALLEN: ANIM_IDLE, ANIM_CARRIED: ANIM_IDLE, ANIM_PUSH: ANIM_WALK, ANIM_CARRY_WALK: ANIM_WALK, ANIM_WARM: ANIM_IDLE}
+const PUSH_AHEAD_ANIM: float = 1.38   ## la carretilla con la animación de empujar: el eje a esto de los pies (como la puso Gemini)
+## Las que pegan un golpe (astillas, el polvo de la obra): el momento se mide al cargar el modelo (AnimProbe.hit_phase)
+const HITTING := [ANIM_CHOP, ANIM_BUILD]
 const NEAR_MAX: int = 24           ## cuántos con esqueleto, como mucho
 ## Lo que llevan (9.1), de cerca: el tronco o la piedra al hombro, la canasta o la ración en la
 ## mano. Colgado del hueso, así sigue al cuerpo; el ajuste se calcula sobre la pose de caminar.
 const SHOULDER_BONE := "mixamorigRightShoulder"
 const HAND_BONE := "mixamorigRightHand"
+const SHOULDER_UP := Vector3(0.0, 0.13, 0.0)   ## lo del hombro, arriba del hueso del hombro (en el esqueleto)
+## Con caminar_cargado (Gemini, render_aldeanos_v6_gifs.py): en la punta del hombro (donde empieza el brazo derecho), 7 cm a
+## la derecha (−X del cuerpo) y 13 cm arriba, en metros de un aldeano a 0,88; con el giro del cuerpo, no el de la clavícula
+const GEMINI_SHOULDER_BONE := "mixamorigRightArm"
+const GEMINI_SHOULDER_AT := Vector3(-0.07, 0.13, 0.0) / 0.88
 const CARRY_COLORS := {"madera": Color("6b4a2e"), "leña": Color("c9a46b"), "piedra": Color("c7bda9"), "bayas": Color("94603a"),
 	"galleta": Color("dcb878"), "pescado": Color("a9aeab"), "queso": Color("eec35c"), "manzanas": Color("b8312a"), "carne": Color("a33b32"), "piel": Color("8a6440"), "hierbas": Color("6f8a3a"),
 	"carbon": Color("2b2a2c"), "huevos": Color("e8d2b0"), "leche": Color("f2efe6")}   # 7-dic: la carbonera y los corrales
@@ -90,6 +115,10 @@ class Pose extends RefCounted:
 	var last_ph := -1.0        ## por dónde iba el golpe en el cuadro anterior (para saber cuándo pega)
 var _take_end: float = 4.7         ## dónde termina "agarrar" (el largo de la animación)
 var _grief_ok := false             ## algún modelo trae el gesto de duelo (11.5·4d)
+var _anim_ok := {}                 ## modelo → {animación: true}, las que trae (si no, FALLBACK; una por modelo: el revisor)
+var _hit_at := {}                  ## animación → fase del golpe (AnimProbe.hit_phase, al cargar el modelo)
+var _anim_len := {}                ## animación → largo (s)
+var _neck_h := {}                  ## modelo → altura del cuello sobre los pies, en reposo (en unidades del modelo)
 var _chop_len: float = 1.0         ## lo que dura un golpe ("talar")
 var _near := {}                    ## id → cuerpo {node, anim, mesh, key, code}
 var _game_delta := 0.0             ## el delta de este cuadro (lo suave del gesto del cazador, 12b)
@@ -116,6 +145,32 @@ func setup(p_people: People, p_sim: PeopleSim, p_terrain: TerrainData) -> void:
 func rebuild() -> void:
 	for id in _near.keys(): _release(id)
 	_state.clear()
+
+## La animación del cuerpo entero, que pisa a la del paso (puro; las de Gemini, 10-dic): tendido, al hombro de quien lo
+## rescata, durmiendo en el suelo, empujando la carretilla o caminando con algo al hombro. `want`: la del paso.
+static func body_anim(want: String, walking: bool, fallen: bool, carried: bool, sleeps_ground: bool, barrow: bool, loaded: bool) -> String:
+	if fallen: return ANIM_CARRIED if carried else ANIM_FALLEN
+	if sleeps_ground and not walking: return ANIM_SLEEP
+	if walking and barrow: return ANIM_PUSH
+	if walking and loaded: return ANIM_CARRY_WALK
+	return want
+
+## ¿El modelo `key` trae la animación `anim`? (las de cada modelo: una entrega a medias no revienta en _acquire)
+func _has_anim(key: String, anim: String) -> bool:
+	return bool((_anim_ok.get(key, {}) as Dictionary).get(anim, false))
+
+## ¿Camina con algo al hombro? Lo que de verdad se dibuja ahí (_place_near): el herido, o lo que lleva si va al hombro; el
+## mercader lleva su canasto en la mano (stall_carry) y con el buey la carga va en la rastra (el revisor: caminaban
+## "cargados" con la mano arriba vacía o con el canasto a la altura de la cabeza).
+func _loaded(p: Person) -> bool:
+	if p.carry == "herido": return true
+	if p.ox >= 0 or p.barrow >= 0 or p.carry.begins_with("presa_"): return false
+	var kind := stall_carry(p.carry, p.carry_n) if _is_merchant(p) else p.carry
+	return shoulder_kind(kind, p.carry_n) != ""
+
+## ¿Duerme o reposa en el suelo o en su manta? (lo que antes se dibujaba tendido de costado)
+static func _sleeps_on_ground(p: Person, cur: Dictionary) -> bool:
+	return not p.walking and (cur.get("suelo", false) == true or cur.get("raso", false) == true) and String(cur.get("k", "")) in ["dormir", "reposar"]
 
 ## Qué se trabaja en un paso "trabajar" (para el hacha o el pico): "roca" si el texto lo dice.
 static func harvest_type(st: Dictionary) -> String:
@@ -144,9 +199,11 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"rescatar", "acostar": return ANIM_TAKE   # levanta al caído, lo acuesta
 		"tocar_campana": return ANIM_REEL if fmod(step_t, BELL_PULL_EVERY) < BELL_PULL_S else ANIM_IDLE   # tira de la soga, una y otra vez (12c-3)
 		"curarse": return ANIM_SIT   # sentado a la mesa de la curandera (12d)
-		"curar", "huerta": return ANIM_REAP   # agachada: le venda la herida; junta hierbas
+		"abrigarse": return ANIM_WARM   # se frota las manos (Gemini, 10-dic); adentro de su casa no se ve
+		"curar": return ANIM_HEAL   # le venda la herida (el gesto de Gemini, 10-dic)
+		"huerta": return ANIM_REAP   # agachada: junta hierbas
 		"cargar_presa": return ANIM_TAKE   # se carga el ciervo al hombro
-		"carnear": return ANIM_CHOP   # el cuchillo sobre la mesa
+		"carnear": return ANIM_TABLE   # el cuchillo sobre la mesa (el gesto de Gemini, 10-dic)
 		"enterrar": return ANIM_DIG if int(st.get("lugar", -1)) >= 0 else ANIM_TAKE   # cava con la pala; en la fosa común, lo echa
 		"apisonar": return ANIM_REAP if int(st.get("nivel", 0)) >= 2 else ANIM_DIG   # el camino (13a): la pala, de arriba abajo; el empedrado (13c), agachado con el martillo, como el panel UPGRADING
 		"campo":   # la siembra (parte 3): cada tarea con su gesto
@@ -155,7 +212,9 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 				"sembrar": return ANIM_SOW
 				"cosechar": return ANIM_REAP if String(st.get("cultivo", "")) in REAPED else ANIM_PULL
 			return ANIM_CHOP
-		"construir", "partir", "salar", "trillar", "taller": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
+		"construir": return ANIM_BUILD   # martilla (el gesto de Gemini, 10-dic)
+		"salar": return ANIM_TABLE   # sala sobre la mesa (el gesto de Gemini, 10-dic)
+		"partir", "trillar", "taller": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 		"carbonera":   # 7-dic: apila los atados, tapa con la pala, vigila (cada tanto tapa un respiradero) y rastrilla el carbón
 			match String(st.get("accion", "")):
@@ -168,6 +227,21 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 			if st.get("duelo", false) == true: return ANIM_GRIEF   # arrodillado junto a la tumba (11.5·4d)
 			if String(st.get("que", "")).begins_with("atiende el puesto") and fmod(step_t, STALL_TIDY_EVERY) >= STALL_TIDY_EVERY - STALL_TIDY_S: return ANIM_TAKE
 	return ANIM_IDLE
+
+## La herramienta de Gemini para lo que hace (puro; ToolGrips): la del oficio, si tiene la suya, o la de los gestos que
+## Gemini armó con algo en la mano (sembrar con la bolsa, arrancar el nabo, curar con la venda). "" si no hay (el mayal,
+## que Gemini no hizo, sigue con el de antes).
+static func pro_tool(tool: String, st: Dictionary) -> String:
+	var k := String(st.get("k", ""))
+	if k == "campo":
+		match String(st.get("tarea", "")):
+			"sembrar": return _pro("bolsa_semillas")
+			"cosechar": if tool == "" and String(st.get("cultivo", "")) == "nabo": return _pro("nabo")   # las habas no (el revisor)
+	if k == "curar": return _pro("venda")
+	return _pro(tool) if tool != "" else ""
+
+static func _pro(kind: String) -> String:
+	return kind if ToolGrips.has(kind) else ""
 
 ## La herramienta del trabajo del campo (puro): la azada para arar, la hoz para cortar el trigo y el
 ## lino, el mayal para trillar; nada para sembrar (la bolsa va al hombro) ni para arrancar.
@@ -218,7 +292,8 @@ func _process(delta: float) -> void:
 		var walking: bool = p.walking
 		var cur: Dictionary = {} if walking else p.current_step()   # quien camina, camina: no hace falta mirar el paso
 		var want := ANIM_WALK if walking else anim_for(false, cur, p.step_t)
-		if want == ANIM_GRIEF and not _grief_ok: want = ANIM_IDLE   # los modelos todavía sin el gesto de duelo
+		want = body_anim(want, walking, p.fallen >= 0.0, p.carried_by >= 0, _sleeps_on_ground(p, cur), p.barrow >= 0, _loaded(p))
+		while FALLBACK.has(want) and not _has_anim(st.key, want): want = FALLBACK[want]   # el modelo no la trae: la de antes
 		if st.anim != want:
 			st.anim = want
 			st.t = 0.0
@@ -226,7 +301,7 @@ func _process(delta: float) -> void:
 		# pila es más rápido que subir el balde): se agacha Y se levanta
 		st.play = _take_end / maxf(SaveGame.num(cur, "s", _take_end), 0.5) if want == ANIM_TAKE and cur.get("k") in ["tomar", "dejar", "trabajar", "guardar", "entregar", "despensa", "llenar", "guardar_sal", "piedra_camino"] else 1.0
 		if want == ANIM_TAKE: st.t = minf(st.t + delta * st.play, _take_end)
-		else: st.t += delta * (st.rate * p.speed if walking else 1.0)
+		else: st.t += delta * (st.rate * p.speed if walking and want in WALKING_ANIMS else 1.0)
 		if walking and p.heading != Vector3.ZERO:
 			st.yaw = lerp_angle(st.yaw, atan2(p.heading.x, p.heading.z), clampf(delta * TURN_RATE, 0.0, 1.0))
 		elif not walking:
@@ -269,9 +344,11 @@ func _process(delta: float) -> void:
 				body = {}
 			if body.is_empty(): body = _acquire(p, st.key, ncode)
 			_place_near(p, body, cam_pos)
-			if st.anim == ANIM_CHOP:
-				var ph := fposmod(st.t, _chop_len) / _chop_len
-				if st.last_ph >= 0.0 and st.last_ph < HIT_AT and ph >= HIT_AT: hit.emit(p)
+			if st.anim in HITTING:
+				var len_a: float = _anim_len.get(st.anim, _chop_len)
+				var at: float = _hit_at.get(st.anim, HIT_AT)
+				var ph := fposmod(st.t, len_a) / len_a
+				if st.last_ph >= 0.0 and st.last_ph < at and ph >= at: hit.emit(p)
 				st.last_ph = ph
 			else:
 				st.last_ph = -1.0
@@ -298,11 +375,24 @@ func _transform(p: Person, st: Pose) -> Transform3D:
 	var s: float = st.s
 	if p.fallen >= 0.0: return _fallen_transform(p, st)   # tendido o al hombro de quien lo rescata (12c)
 	var cur: Dictionary = p.current_step()
-	if (cur.get("suelo", false) == true or cur.get("raso", false) == true) and String(cur.get("k", "")) in ["dormir", "reposar"] and not p.walking: return _fallen_transform(p, st)   # duerme en el suelo (7-dic) o en su manta (8-dic): tendido, como el caído
+	if (cur.get("suelo", false) == true or cur.get("raso", false) == true) and String(cur.get("k", "")) in ["dormir", "reposar"] and not p.walking and not _has_anim(st.key, ANIM_SLEEP): return _fallen_transform(p, st)   # duerme en el suelo (7-dic) o en su manta (8-dic): tendido, como el caído
 	var up := p.perched_at()
 	if up != Vector3.INF:   # arriba de la torre de vigía (8-dic, Watchtower)
 		return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), up)
 	return Transform3D(Basis(Vector3.UP, st.yaw).scaled(Vector3(s * p.build.y, s * p.build.x, s * p.build.y)), Vector3(p.position.x, st.y, p.position.z))
+
+## El cuello de quien carga al herido, en el mundo: el de su esqueleto si se ve de cerca; si no, a la altura del cuello del
+## modelo en reposo (`_neck_h`).
+func _neck_of(carrier: Person, cs: float) -> Vector3:
+	var body: Dictionary = _near.get(carrier.id, {})
+	if not body.is_empty():
+		var sks: Array = (body.node as Node).find_children("*", "Skeleton3D", true, false)
+		if not sks.is_empty():
+			var sk: Skeleton3D = sks[0]
+			var b := sk.find_bone("mixamorigNeck")
+			if b >= 0: return sk.global_transform * sk.get_bone_global_pose(b).origin
+	var key: String = (_state[carrier.id] as Pose).key if _state.has(carrier.id) else ""
+	return carrier.position + Vector3.UP * float(_neck_h.get(key, 1.3)) * cs
 
 ## El caído (12c): tendido de costado en el suelo; o, si lo están rescatando, cruzado boca abajo sobre los
 ## hombros del que lo lleva (como el lobo al hombro del panel FIGHTING BACK de la referencia 3).
@@ -311,6 +401,14 @@ func _fallen_transform(p: Person, st: Pose) -> Transform3D:
 	var s: float = st.s
 	var loc := Basis.from_scale(Vector3(s * p.build.y, s * p.build.x, s * p.build.y))
 	var carrier: Person = people.get_person(p.carried_by) if p.carried_by >= 0 else null
+	if carrier and _has_anim(st.key, ANIM_CARRIED):   # Gemini: derecho, girado 90° y apoyado en el cuello de quien lo lleva
+		var cyaw: float = (_state[carrier.id] as Pose).yaw if _state.has(carrier.id) else (atan2(carrier.heading.x, carrier.heading.z) if carrier.heading.length() > 0.01 else 0.0)   # el giro de su cuerpo (el revisor: con heading, parado mirando otra cosa, quedaba torcido)
+		var back := -Vector3(sin(cyaw), 0.0, cos(cyaw))
+		var cs: float = (_state[carrier.id] as Pose).s if _state.has(carrier.id) else s
+		var neck := _neck_of(carrier, cs)
+		return Transform3D(Basis(Vector3.UP, cyaw + PI * 0.5) * loc, neck + (back * 0.20 + Vector3.UP * 0.10) * cs / ToolGrips.GEMINI_BODY)
+	if not carrier and _has_anim(st.key, ANIM_FALLEN):   # Gemini: derecho; la animación lo acuesta
+		return Transform3D(Basis(Vector3.UP, st.yaw) * loc, Vector3(p.position.x, st.y, p.position.z))
 	if carrier:
 		var cyaw := atan2(carrier.heading.x, carrier.heading.z) if carrier.heading.length() > 0.01 else 0.0
 		var rot := Basis(Vector3.UP, cyaw + PI * 0.5) * Basis(Vector3.RIGHT, PI * 0.5)
@@ -350,6 +448,10 @@ func _release(id: int) -> void:
 	(body.node as Node3D).visible = false
 	if body.get("linea") != null: (body.linea as Node3D).visible = false   # la línea de pescar se va con él
 	if body.get("rastrillo") != null: (body.rastrillo as Node3D).visible = false   # y el rastrillo (11d)
+	var hold: ToolHold = body.get("tool_hold")
+	if hold:   # y la herramienta de Gemini: el próximo que lo use no arranca con la del anterior (ni con la punta de su caña: el revisor)
+		hold.kind = ""
+		hold.tip = Vector3.INF
 	if not _pool.has(body.key): _pool[body.key] = []
 	_pool[body.key].append(body)
 
@@ -366,7 +468,17 @@ func _new_body(key: String) -> Dictionary:
 		(sks[0] as Skeleton3D).add_child(archer)
 	var body := {"node": node, "anim": node.find_children("*", "AnimationPlayer", true, false)[0],
 		"mesh": node.find_children("*", "MeshInstance3D", true, false)[0], "key": key, "code": -1, "carry": "", "archer": archer}
-	_add_carry_slots(body)
+	_add_carry_slots(body)   # antes que ToolHold, que usa el lugar del hombro (después no lo encontraba y el tronco seguía colgado del hueso: el usuario lo vio)
+	if not sks.is_empty():   # la herramienta de Gemini en la mano (ToolGrips): el último, después de Stoop y Archer (lo de _add_carry_slots son enganches, no modificadores)
+		var hold := ToolHold.new()
+		hold.anim = body.anim
+		(sks[0] as Skeleton3D).add_child(hold)
+		body["tool_hold"] = hold
+		var sh: MeshInstance3D = body.get("hombro")
+		var sb := (sks[0] as Skeleton3D).find_bone(GEMINI_SHOULDER_BONE)
+		if sh and sb >= 0 and _has_anim(key, ANIM_CARRY_WALK):   # con caminar_cargado, lo del hombro lo pone ToolHold donde lo puso Gemini (la mano lo sujeta ahí)
+			sh.top_level = true
+			hold.shoulder = [sh, sb, GEMINI_SHOULDER_AT]
 	return body
 
 ## Dos lugares para lo que lleva: el hombro (tronco, piedra) y la mano (canasta, ración). El
@@ -388,7 +500,7 @@ func _add_carry_slots(body: Dictionary) -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		att.add_child(mi)
 		var pose := sk.get_bone_global_pose(bi)
-		var want := Transform3D(Basis(), pose.origin + (Vector3(0.0, 0.13, 0.0) if slot[0] == "hombro" else Vector3(0.0, -0.08, 0.04)))
+		var want := Transform3D(Basis(), pose.origin + (SHOULDER_UP if slot[0] == "hombro" else Vector3(0.0, -0.08, 0.04)))
 		mi.transform = pose.affine_inverse() * want
 		mi.visible = false
 		body[slot[0]] = mi
@@ -864,7 +976,9 @@ func _show_rake(body: Dictionary, st: Dictionary) -> void:
 	var dir := (fwd * cos(tilt) + Vector3.DOWN * sin(tilt)).normalized()
 	rk.global_transform = Transform3D(Basis.looking_at(-dir, Vector3.UP), hand)   # su +z, hacia el estanque
 
-func _show_line(body: Dictionary, st: Dictionary) -> void:
+## `pro`: va la caña de Gemini (ToolHold); la de antes no se dibuja y el sedal sale de `pro_tip`, su punta (sin ella, el
+## primer cuadro, no hay sedal).
+func _show_line(body: Dictionary, st: Dictionary, pro: bool = false, pro_tip: Vector3 = Vector3.INF) -> void:
 	var line: MeshInstance3D = body.get("linea")
 	if st.is_empty():
 		if line: line.visible = false
@@ -922,7 +1036,11 @@ func _show_line(body: Dictionary, st: Dictionary) -> void:
 	fwd = fwd.normalized() if fwd.length() > 0.01 else Vector3.FORWARD
 	var rod_node := line.get_child(1) as Node3D
 	rod_node.global_transform = Transform3D(Basis.looking_at(-fwd, Vector3.UP), hand)   # su +z mira al agua
-	var tip: Vector3 = rod_node.global_transform * (Vector3(0.0, sin(ROD_TILT), cos(ROD_TILT)) * (ROD_LEN - 0.25))
+	rod_node.visible = not pro
+	if pro and pro_tip == Vector3.INF:   # la caña de Gemini todavía no se puso (el primer cuadro): el sedal, el próximo
+		line.visible = false
+		return
+	var tip: Vector3 = pro_tip if pro else rod_node.global_transform * (Vector3(0.0, sin(ROD_TILT), cos(ROD_TILT)) * (ROD_LEN - 0.25))
 	var im := line.mesh as ImmediateMesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
@@ -1434,14 +1552,24 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		tool = "cuchillo"
 	elif cur.get("k") == "pelear":   # se defiende del lobo con lo que tenía en la mano (12c)
 		tool = String(cur.get("herramienta", "hacha"))
+	# La herramienta de Gemini (ToolGrips): la pone ToolHold en cada cuadro siguiendo las manos, y la de antes no se dibuja (la
+	# caña sí pasa: el sedal y la boya salen de la punta de la de Gemini, _show_line)
+	var pro := pro_tool(tool, cur)
+	if pro != "" and not ToolGrips.fits(pro, st.anim): pro = ""   # con otro gesto, la de antes (ToolGrips: `anims`)
+	var hold: ToolHold = body.get("tool_hold")
+	if hold:
+		hold.body_scale = st.s
+		hold.height_scale = st.s * p.build.x
+		hold.kind = pro
+	if pro != "" and tool != "caña": tool = ""
 	var merchant := _is_merchant(p)
 	_show_apron(body, merchant)   # el mercader (10·4); a la aldeana le tapa el delantal crema de su modelo (el revisor: sin esto no se la distinguía)
 	if cur.get("k") == "salar": _show_carry(body, "", 0)   # el pescado ya está en la mesa (11e): sala con las manos
-	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "semillas", 1)   # la bolsa de semillas al hombro
+	elif cur.get("k") == "campo" and String(cur.get("tarea", "")) == "sembrar": _show_carry(body, "" if pro != "" else "semillas", 1 if pro == "" else 0)   # la bolsa de semillas: la de Gemini en la mano, o al hombro
 	elif p.barrow >= 0 or p.ox >= 0: _show_carry(body, "", 0)   # con la carretilla (10·2) o el buey (10·3b), lo que lleva va en la caja o en la rastra
 	elif p.carry.begins_with("presa_") or p.carry == "herido": _show_carry(body, "", 0)   # el ciervo al hombro lo dibuja WildlifeView (12b); el herido se dibuja a sí mismo (12c)
 	else: _show_carry(body, stall_carry(p.carry, p.carry_n) if merchant else p.carry, p.carry_n, "" if tool in ["caña", "rastrillo"] else tool)   # la caña y el rastrillo no van en la mano: se apuntan en el mundo
-	_show_line(body, cur if tool == "caña" else {})
+	_show_line(body, cur if tool == "caña" else {}, pro == "caña", hold.tip if hold and pro == "caña" else Vector3.INF)
 	_show_rake(body, cur if tool == "rastrillo" else {})
 	_show_barrow(body, p, xf)   # la carretilla (10·2)
 	_show_hunter(body, p, _game_delta)   # el arco, el carcaj y el gesto del cazador (12b)
@@ -1452,7 +1580,7 @@ func _place_near(p: Person, body: Dictionary, cam_pos: Vector3) -> void:
 		ap.play(st.anim, 0.2)
 		if st.anim == ANIM_TAKE: ap.seek(st.t, true)
 	var pace: float = p.speed * float(p.current_step().get("lento", 1.0))   # agachado (12b), los pasos más cortos
-	ap.speed_scale = st.rate * pace if st.anim == ANIM_WALK else st.play
+	ap.speed_scale = st.rate * pace if st.anim in WALKING_ANIMS else st.play
 
 ## Tiñe pelo, piel y ropa con el aspecto de la persona (materiales compartidos por aspecto). Con SICK_CODE
 ## sumado, la piel va verdosa: está enfermo (12f; el panel SICK de la referencia).
@@ -1499,11 +1627,24 @@ func _scene(key: String) -> PackedScene:
 		_travel[key] = 1.0
 		var mis: Array = probe.find_children("*", "MeshInstance3D", true, false)
 		_model_h[key] = (mis[0] as MeshInstance3D).mesh.get_aabb().size.y if not mis.is_empty() else 1.0
+		var nsk: Array = probe.find_children("*", "Skeleton3D", true, false)
+		var naps: Array = probe.find_children("*", "AnimationPlayer", true, false)
+		if not nsk.is_empty() and not naps.is_empty() and (naps[0] as AnimationPlayer).has_animation(ANIM_CARRY_WALK):   # el cuello del que carga, caminando cargado (en reposo daba 15 cm de más: el revisor)
+			var ys := AnimProbe.heights(nsk[0], (naps[0] as AnimationPlayer).get_animation(ANIM_CARRY_WALK), "mixamorigNeck", 12)
+			var tot := 0.0
+			for y in ys: tot += y
+			if ys.size() > 0: _neck_h[key] = tot / float(ys.size())
 		for ap in probe.find_children("*", "AnimationPlayer", true, false):
 			for a in ANIMS:
 				if not (ap as AnimationPlayer).has_animation(a): continue
 				if a == ANIM_GRIEF: _grief_ok = true
+				if not _anim_ok.has(key): _anim_ok[key] = {}
+				_anim_ok[key][a] = true
 				var anim := (ap as AnimationPlayer).get_animation(a)
+				_anim_len[a] = maxf(anim.length, 0.1)
+				if a in HITTING and not _hit_at.has(a):
+					var sks: Array = probe.find_children("*", "Skeleton3D", true, false)
+					if not sks.is_empty(): _hit_at[a] = AnimProbe.hit_phase(AnimProbe.heights(sks[0], anim, HAND_BONE), HIT_AT)
 				anim.loop_mode = Animation.LOOP_LINEAR if a in LOOPED else Animation.LOOP_NONE
 				if a == ANIM_TAKE: _take_end = anim.length - 0.05
 				if a == ANIM_CHOP: _chop_len = maxf(anim.length, 0.1)
@@ -1544,6 +1685,10 @@ func _draw_far(key: String, list: Array) -> void:
 		buf[o] = c * sh; buf[o + 1] = 0.0; buf[o + 2] = sn * sh; buf[o + 3] = p.position.x
 		buf[o + 4] = 0.0; buf[o + 5] = sv; buf[o + 6] = 0.0; buf[o + 7] = st.y
 		buf[o + 8] = -sn * sh; buf[o + 9] = 0.0; buf[o + 10] = c * sh; buf[o + 11] = p.position.z
+		if p.fallen >= 0.0:   # el caído (pocos): su transformada entera, la de cerca (al hombro del que lo carga; si no, enterrado: el revisor)
+			var fx := _transform(p, st)
+			for r in 3:
+				buf[o + r * 4] = fx.basis.x[r]; buf[o + r * 4 + 1] = fx.basis.y[r]; buf[o + r * 4 + 2] = fx.basis.z[r]; buf[o + r * 4 + 3] = fx.origin[r]
 		buf[o + 12] = float(int(info[0]) + a)
 		buf[o + 13] = float(int(info[0]) + (a + 1) % count)
 		buf[o + 14] = float(st.code) + minf(f - a, 0.999)
@@ -1600,14 +1745,16 @@ func _show_barrow(body: Dictionary, p: Person, xf: Transform3D) -> void:
 		body["barrow_prev"] = xf.origin
 		body["barrow_spin"] = 0.0
 	n.visible = has
-	if push: push.active = has and p.walking
+	var anim_push: bool = _has_anim(String(body.key), ANIM_PUSH)   # la animación de Gemini pone las manos en las manijas
+	if push: push.active = has and p.walking and not anim_push
 	if not has: return
 	BarrowLook.show_load(n, p.carry)   # lo que lleva va en la caja (_place_near no lo pone en la mano)
 	var fwd := xf.basis.z
 	var feet := xf.origin
-	var ahead := feet + Vector3(fwd.x, 0.0, fwd.z).normalized() * BarrowLook.PUSH_AHEAD
+	var far_m: float = PUSH_AHEAD_ANIM if anim_push else BarrowLook.PUSH_AHEAD
+	var ahead := feet + Vector3(fwd.x, 0.0, fwd.z).normalized() * far_m
 	var gy := terrain.ground_height(ahead.x, ahead.z) if terrain else feet.y
-	var world := BarrowLook.pushed(feet, fwd, gy)
+	var world := BarrowLook.pushed(feet, fwd, gy, far_m)
 	if not p.walking: world = BarrowLook.resting(feet, fwd, gy)
 	var moved := Vector2(feet.x - body.barrow_prev.x, feet.z - body.barrow_prev.z).length()
 	body.barrow_prev = feet

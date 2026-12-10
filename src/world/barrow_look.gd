@@ -38,11 +38,11 @@ static func spin(n: Node3D, angle: float) -> void:
 
 ## Empujada por alguien parado en `feet` que mira a `forward` (horizontal): el eje adelante, a la
 ## altura de la rueda sobre el suelo (`ground_y`), y las manijas arriba.
-static func pushed(feet: Vector3, forward: Vector3, ground_y: float) -> Transform3D:
+static func pushed(feet: Vector3, forward: Vector3, ground_y: float, ahead: float = PUSH_AHEAD) -> Transform3D:
 	var f := Vector3(forward.x, 0.0, forward.z)
 	f = f.normalized() if f.length() > 0.001 else Vector3.FORWARD
 	var yaw := atan2(f.x, f.z)
-	var axle := feet + f * PUSH_AHEAD
+	var axle := feet + f * ahead
 	return Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, PUSH_PITCH), Vector3(axle.x, ground_y + WHEEL_R, axle.z))
 
 ## Estacionada en `slot` (el lugar del edificio, Barrows.slot_of): la rueda afuera, las manijas

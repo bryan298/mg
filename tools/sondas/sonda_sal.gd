@@ -300,7 +300,11 @@ func _watch() -> void:
 			_check("los estanques se ven con la costra de sal", crust >= 1, "%d de %d" % [crust, e.get("ponds", []).size()])
 			var body = m.people_view._near.get(p.id, {})
 			var rake = body.get("rastrillo")
-			_check("rastrilla con el rastrillo, que baja hasta el estanque", rake != null and rake.visible and rake.global_position.y > (rake.global_transform * Vector3(0, 0, 1.5)).y + 0.3)
+			var hold = body.get("tool_hold")
+			var pro = hold.current() if hold else null   # el de Gemini (ToolGrips): el mango va por su +Y
+			var down: bool = (pro != null and pro.visible and pro.global_position.y > (pro.global_transform * Vector3(0, 1.0, 0)).y + 0.3) \
+				or (rake != null and rake.visible and rake.global_position.y > (rake.global_transform * Vector3(0, 0, 1.5)).y + 0.3)
+			_check("rastrilla con el rastrillo, que baja hasta el estanque", down)
 			_shot("sal_02_rastrillando.png")
 
 ## Dónde van las fotos: /tmp en la Mac; en Windows, la carpeta TEMP (que en Git Bash también es /tmp).

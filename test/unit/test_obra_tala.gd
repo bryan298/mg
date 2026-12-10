@@ -27,18 +27,22 @@ func test_la_huella() -> void:
 	var at := Vector3(50, 0, 50)
 	var info: Dictionary = Sites.BUILDINGS["choza"]
 	var hx: float = float(info.solido[0]) * 0.5 + Sites.CLEAR_MARGIN
-	var hz: float = float(info.solido[1]) * 0.5 + Sites.CLEAR_MARGIN
 	assert_true(Sites.clearing_hit("choza", at, 0.0, at, 0.45), "el medio")
-	# La esquina de la planta: afuera del círculo de `radio` (lo único que miraba BuildTool.check), adentro de la casa
+	# La esquina de la planta, adentro de la casa
 	var corner := at + Vector3(float(info.solido[0]) * 0.5 - 0.2, 0, float(info.solido[1]) * 0.5 - 0.2)
-	assert_gt(Vector2(corner.x - at.x, corner.z - at.z).length(), float(info.radio) + 0.45, "el hueco de antes: un tronco en la esquina pasaba")
 	assert_true(Sites.clearing_hit("choza", at, 0.0, corner, 0.45))
-	assert_false(Sites.clearing_hit("choza", at, 0.0, at + Vector3(hx + 0.6, 0, 0), 0.45), "afuera de la tierra pisada, no")
-	assert_true(Sites.clearing_hit("choza", at, 0.0, at + Vector3(hx + 0.3, 0, 0), 0.45), "el tronco que la roza, sí")
-	# Girada un cuarto de vuelta, el ancho pasa a ser el fondo
-	var wide := at + Vector3(hx - 0.1, 0, 0)
-	assert_true(Sites.clearing_hit("choza", at, 0.0, wide, 0.0))
-	assert_eq(Sites.clearing_hit("choza", at, PI * 0.5, wide, 0.0), hx - 0.1 < hz, "girada, el ancho es el del fondo")
+	# El patio (10-dic, radio 4,5): se limpia todo lo que cae en su círculo, más allá de la tierra pisada
+	assert_gt(float(info.radio), hx, "el patio pasa la tierra pisada")
+	assert_true(Sites.clearing_hit("choza", at, 0.0, at + Vector3(float(info.radio) + 0.3, 0, 0), 0.45), "el tronco que roza el patio, sí")
+	assert_false(Sites.clearing_hit("choza", at, 0.0, at + Vector3(float(info.radio) + 0.6, 0, 0), 0.45), "afuera del patio, no")
+	# Una obra con planta más ancha que su radio (la salina): la planta, girada como ella
+	var salt: Dictionary = Sites.BUILDINGS["salina"]
+	var shx: float = float(salt.solido[0]) * 0.5 + Sites.CLEAR_MARGIN
+	var shz: float = float(salt.solido[1]) * 0.5 + Sites.CLEAR_MARGIN
+	var wide := at + Vector3(shx - 0.1, 0, 0)
+	assert_gt(shx - 0.1, float(salt.radio), "afuera de su círculo: lo decide la planta")
+	assert_true(Sites.clearing_hit("salina", at, 0.0, wide, 0.0))
+	assert_eq(Sites.clearing_hit("salina", at, PI * 0.5, wide, 0.0), shx - 0.1 < shz, "girada, el ancho es el del fondo")
 	# Las pilas de un taller: el lugar de su pila también se limpia
 	var lodge: Dictionary = Sites.BUILDINGS["lenador"]
 	var pile_off: Vector3 = lodge.pilas[0][1]

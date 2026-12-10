@@ -29,7 +29,12 @@ const BUILDINGS := {
 	## carpas. Mientras se levanta se ve su armazón con la escalera.
 	## `solido`: las paredes (ancho × fondo, m) que se recortan de la malla al terminarla; el
 	## círculo de 2,4 m dejaba afuera las esquinas de una casa de 5,6 × 4,5 m y se pasaba por ellas.
-	"choza": {"nombre": "choza", "fem": true, "pide": {"madera": 6}, "trabajo": 90.0, "radio": 2.4, "constructores": 3, "camas": 4, "armazon": "armazon_choza",
+	## El radio de la choza (10-dic, PROPUESTO): 4.5 m, para que entre el patio con cerca de las casas de
+	## Gemini (lote 0 v2: 8.8 × 8 m la choza, 9.4 × 8.6 la de piedra). Era 2.4, la cabaña sola: pegadas,
+	## los patios se pisaban y la cerca caía sobre el camino. El barrio queda más abierto (decisión del usuario).
+	## "puerta": a cuántos m del centro queda la puerta (door_of), donde estaba con el radio viejo: la gente
+	## entra a la cabaña, no a la cerca; el camino llega al borde del patio (sides_of).
+	"choza": {"nombre": "choza", "fem": true, "pide": {"madera": 6}, "trabajo": 90.0, "radio": 4.5, "puerta": 3.1, "constructores": 3, "camas": 4, "armazon": "armazon_choza",
 		"solido": [5.5, 4.4]},
 	## Los primeros oficios (paso 9.3), como la Woodcutter's Lodge y la Forager Shack de Farthest
 	## Frontier: `puestos` (el máximo de trabajadores), `oficio` (cómo se llama el que trabaja: él y ella),
@@ -2250,7 +2255,10 @@ func incoming(id: int, kind: String) -> int:
 
 ## Dónde se duerme en una casa terminada: la puerta (adelante, +Z del modelo).
 static func door_of(s: Dictionary) -> Vector3:
-	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, radius_of(s) + 0.7)
+	var info: Dictionary = BUILDINGS.get(s.tipo, {})
+	# la casa con patio: la de la cabaña (10-dic); una obra con radio propio (muros, mercado, las pruebas) sigue la regla
+	var d: float = float(info.puerta) if info.has("puerta") and not s.has("radio") else radius_of(s) + 0.7
+	return s.pos + Basis(Vector3.UP, float(s.yaw)) * Vector3(0.0, 0.0, d)
 
 ## Los cuatro lados a los que se pega un camino (pedido del usuario, 6-dic; puro): el medio de cada
 ## lado de su planta, girada como el edificio, a 0,7 m del borde como la puerta: [adelante (la puerta),
@@ -2276,12 +2284,18 @@ static func sides_of(s: Dictionary) -> Array:
 		hz = float(s.get("fondo", info.fondo)) * 0.5
 	var reach := r + Roads.CLEAR + SIDE_MARGIN
 	var b := Basis(Vector3.UP, float(s.yaw))
-	var out: Array = [door_of(s)]
+	var door := door_of(s)
+	# adelante, la puerta; si la puerta queda adentro del círculo (la casa con patio, "puerta"), enfrente del
+	# patio, donde estaría la puerta de una obra de ese radio (con el margen de 0,7: la curva del camino que
+	# llega justo al círculo se metía y la herramienta decía "pisa una obra"); la gente sigue a pie hasta la puerta
+	var front: Vector3 = door if Vector2(door.x - s.pos.x, door.z - s.pos.z).length() >= reach else s.pos + b * Vector3(0.0, 0.0, r + 0.7)
+	var out: Array = [front]
 	for e in [[Vector3(1.0, 0.0, 0.0), hx], [Vector3(0.0, 0.0, -1.0), hz], [Vector3(-1.0, 0.0, 0.0), hx]]:
 		var dir: Vector3 = e[0]
 		var along := c.dot(dir)
 		var t := float(e[1]) + 0.7
-		var need := -along + sqrt(maxf(along * along - c.length_squared() + reach * reach, 0.0))   # el t que lo deja justo en el círculo
+		var rr := r + 0.7 if info.has("puerta") else reach   # la casa con patio: con margen, como el frente (si no, la curva del camino que llega pisa la obra)
+		var need := -along + sqrt(maxf(along * along - c.length_squared() + rr * rr, 0.0))   # el t que lo deja justo en el círculo
 		out.append(s.pos + b * (c + dir * maxf(t, need)))
 	return out
 

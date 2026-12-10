@@ -117,7 +117,7 @@ func _road_with_room() -> bool:
 			var r: Dictionary = m.roads.get_road(int(m.roads.add(path, []).id))
 			var side := dir.cross(Vector3.UP).normalized()
 			var probe := c + side * 3.4   # a 2,1 m del borde
-			var s: Dictionary = m.build_tool.road_snap(probe, float(m.sites.BUILDINGS["choza"].radio), [r.puntos])
+			var s: Dictionary = m.build_tool.road_snap(probe, float(m.sites.BUILDINGS["choza"].radio), [r.puntos], m.build_tool.SNAP_ROAD, m.build_tool.DOOR_GAP, m.sites.BUILDINGS["choza"].has("puerta"))   # con patio (10-dic), como el juego
 			if not s.is_empty():
 				m.build_tool.tipo = "choza"
 				m.build_tool.yaw = float(s.yaw)
@@ -212,7 +212,7 @@ func _process(_d: float) -> bool:
 		8:
 			if _wait(600): return false
 			var bt = m.build_tool
-			snap = bt.road_snap(q2, float(m.sites.BUILDINGS["choza"].radio), [road_path])
+			snap = bt.road_snap(q2, float(m.sites.BUILDINGS["choza"].radio), [road_path], bt.SNAP_ROAD, bt.DOOR_GAP, m.sites.BUILDINGS["choza"].has("puerta"))
 			_check("cerca del camino se imanta", bt.snapped_road, "giro %.1f°" % _angle_deg(bt.yaw))
 			_check("girada con la puerta al camino", absf(angle_difference(float(bt.yaw), float(snap.yaw))) < 0.01, "%.1f° (pedido %.1f°)" % [_angle_deg(bt.yaw), _angle_deg(float(snap.yaw))])
 			var gp: Vector3 = bt._ghost.global_position
@@ -332,15 +332,18 @@ func _process(_d: float) -> bool:
 			_check("el clic la puso", m.sites.sites.size() == n_sites + 1, str(m.sites.sites.size()))
 			if m.sites.sites.size() > n_sites:
 				var s = m.sites.sites[-1]
-				var door: Vector3 = m.sites.door_of(s)
-				var gap: float = float(m.roads.nearest_on(road_path, door).d) - m.roads.HALF
-				_check("su puerta queda a 1,5 m del borde del camino", absf(gap - 1.5) < 0.1, "%.2f m" % gap)
+				# la choza con patio (10-dic): la cerca (su radio) a YARD_GAP del borde; sin patio, la puerta a DOOR_GAP
+				var yard: bool = m.sites.BUILDINGS["choza"].has("puerta")
+				var at: Vector3 = s.pos if yard else m.sites.door_of(s)
+				var gap: float = float(m.roads.nearest_on(road_path, at).d) - m.roads.HALF - (float(m.sites.BUILDINGS["choza"].radio) if yard else 0.0)
+				var want: float = m.build_tool.YARD_GAP if yard else m.build_tool.DOOR_GAP
+				_check("su puerta (o la cerca del patio) queda donde la deja el imán", absf(gap - want) < 0.1, "%.2f m (%.2f)" % [gap, want])
 				var facing := Basis(Vector3.UP, float(s.yaw)) * Vector3(0, 0, 1)
 				var to_road: Vector3 = (m.roads.nearest_on(road_path, s.pos).pos as Vector3) - (s.pos as Vector3)
 				to_road.y = 0.0
 				_check("y mira al camino", facing.dot(to_road.normalized()) > 0.99, "%.3f" % facing.dot(to_road.normalized()))
 				_built(int(s.id))
-				_focus_on(door, 22.0)
+				_focus_on(m.sites.door_of(s), 22.0)
 			_next()
 		21:
 			if _wait(1500): return false

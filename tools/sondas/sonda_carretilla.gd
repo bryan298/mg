@@ -159,7 +159,8 @@ func _process(_d: float) -> bool:
 			var bn = body.get("barrow")
 			var push = body.get("push")
 			_check("se dibuja la carretilla con troncos", bn != null and bn.visible and (bn.find_child("Carga_madera", true, false) as Node3D).visible)
-			_check("con los brazos a las manijas", push != null and push.active)
+			var ap = body.get("anim")   # con la animación de Gemini (empujar_carretilla) las manos van solas; si no, los brazos por código
+			_check("con los brazos a las manijas", (push != null and push.active) or (ap != null and String(ap.current_animation) == "empujar_carretilla"), str(ap.current_animation if ap else ""))
 			var hd = body.get("mano")
 			var sh = body.get("hombro")
 			_check("y nada en la mano ni al hombro", (hd == null or not hd.visible) and (sh == null or not sh.visible))

@@ -190,7 +190,11 @@ func _process(_d: float) -> bool:
 			_check("la punta quedó en el costado", Vector2(end.x - side.x, end.z - side.z).length() < 0.1, str(end))
 			_check("y no en la puerta", Vector2(end.x - door.x, end.z - door.z).length() > 2.0)
 			var s = m.sites.get_site(hut)
-			_check("la puerta no cambió (se entra por ella)", m.sites.door_of(s).distance_to(door) < 0.001 and Vector3(m.sites.sides_of(s)[0]).distance_to(door) < 0.001)
+			# la puerta no cambió; adelante sigue en línea con ella (la casa con patio, 10-dic: enfrente del patio, no en la puerta)
+			var front: Vector3 = m.sites.sides_of(s)[0]
+			var facing := Basis(Vector3.UP, float(s.yaw)) * Vector3(0, 0, 1)
+			var to_front := Vector3(front.x - s.pos.x, 0.0, front.z - s.pos.z).normalized()
+			_check("la puerta no cambió (se entra por ella)", m.sites.door_of(s).distance_to(door) < 0.001 and facing.dot(to_front) > 0.999)
 			m.road_tool.set_active(false)
 			m.roads_view.refresh(true)
 			_focus_on(side, 20.0)

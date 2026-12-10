@@ -157,3 +157,7 @@ global_road_map={
 "type": "vec2",
 "value": Vector2(0.0009765625, 0)
 }
+
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/salmar_import/plugin.cfg")

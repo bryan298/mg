@@ -9,24 +9,35 @@ func _flat_ground(_p: Vector3) -> String:
 func _hut(pos: Vector3, yaw: float) -> Dictionary:
 	return {"id": 3, "tipo": "choza", "pos": pos, "yaw": yaw}
 
+## La choza con patio (10-dic, radio 4,5): los cuatro lados quedan en el borde del patio (el círculo de
+## Roads.check), adelante también, y la puerta (donde se entra y se duerme) sigue en la cabaña.
 func test_los_cuatro_lados_de_una_choza_derecha() -> void:
 	var s := _hut(Vector3(10, 0, 20), 0.0)
 	var sides := Sites.sides_of(s)
+	var reach := Sites.radius_of(s) + 0.7   # la casa con patio: con margen (la curva del camino que llega no pisa la obra)
 	assert_eq(sides.size(), 4)
+	assert_almost_eq(Vector3(sides[0]).distance_to(Vector3(10, 0, 20 + Sites.radius_of(s) + 0.7)), 0.0, 0.001, "adelante, enfrente del patio")
+	assert_almost_eq(Sites.door_of(s).distance_to(Vector3(10, 0, 20 + 3.1)), 0.0, 0.001, "la puerta, en la cabaña")
+	assert_almost_eq(Vector3(sides[1]).distance_to(Vector3(10 + reach, 0, 20)), 0.0, 0.001, "un costado")
+	assert_almost_eq(Vector3(sides[2]).distance_to(Vector3(10, 0, 20 - reach)), 0.0, 0.001, "atrás")
+	assert_almost_eq(Vector3(sides[3]).distance_to(Vector3(10 - reach, 0, 20)), 0.0, 0.001, "el otro costado")
+
+## Una obra sin patio: adelante es la puerta y los lados, a 0,7 m de su planta (el leñador: 3,6 × 3,0).
+func test_sin_patio_adelante_es_la_puerta() -> void:
+	var s := {"id": 4, "tipo": "lenador", "pos": Vector3(10, 0, 20), "yaw": 0.0}
+	var sides := Sites.sides_of(s)
 	assert_eq(sides[0], Sites.door_of(s), "adelante es la puerta, como siempre")
-	# la choza: planta de 5,5 × 4,4 → a 0,7 m del borde (afuera del círculo de radio 2,4 + CLEAR de Roads.check)
-	assert_almost_eq(Vector3(sides[1]).distance_to(Vector3(10 + 2.75 + 0.7, 0, 20)), 0.0, 0.001, "un costado, al borde de la planta")
-	assert_almost_eq(Vector3(sides[2]).distance_to(Vector3(10, 0, 20 - 2.2 - 0.7)), 0.0, 0.001, "atrás, a 0,7 m de la pared (el revisor del 6-dic)")
-	assert_almost_eq(Vector3(sides[3]).distance_to(Vector3(10 - 2.75 - 0.7, 0, 20)), 0.0, 0.001, "el otro costado")
+	assert_almost_eq(Vector3(sides[0]).z, 20 + Sites.radius_of(s) + 0.7, 0.001)
 
 func test_girada_los_lados_giran_con_ella() -> void:
 	var s := _hut(Vector3.ZERO, PI * 0.5)
 	var sides := Sites.sides_of(s)
-	assert_eq(sides[0], Sites.door_of(s))
-	assert_almost_eq(Vector3(sides[0]).x, 3.1, 0.001, "girada un cuarto, la puerta mira a +X")
-	assert_almost_eq(Vector3(sides[1]).z, -3.45, 0.001, "y el costado queda en -Z")
+	var reach := Sites.radius_of(s) + 0.7
+	assert_almost_eq(Vector3(sides[0]).x, Sites.radius_of(s) + 0.7, 0.001, "girada un cuarto, adelante mira a +X")
+	assert_almost_eq(Sites.door_of(s).x, 3.1, 0.001, "y la puerta también")
+	assert_almost_eq(Vector3(sides[1]).z, -reach, 0.001, "y el costado queda en -Z")
 	assert_almost_eq(Vector3(sides[1]).x, 0.0, 0.001)
-	assert_almost_eq(Vector3(sides[2]).x, -2.9, 0.001, "atrás, en -X")
+	assert_almost_eq(Vector3(sides[2]).x, -reach, 0.001, "atrás, en -X")
 
 func test_ningun_lado_pisa_la_obra() -> void:
 	for tipo in Sites.BUILDINGS:
@@ -37,10 +48,10 @@ func test_ningun_lado_pisa_la_obra() -> void:
 
 func test_se_elige_el_lado_mas_cerca() -> void:
 	var s := _hut(Vector3.ZERO, 0.0)
-	assert_eq(Sites.side_near(s, Vector3(0, 0, 6)), 0, "de frente: la puerta")
-	assert_eq(Sites.side_near(s, Vector3(5, 0, 1)), 1, "por el costado")
-	assert_eq(Sites.side_near(s, Vector3(0.5, 0, -5)), 2, "por atrás")
-	assert_eq(Sites.side_near(s, Vector3(-6, 0, -1)), 3, "por el otro costado")
+	assert_eq(Sites.side_near(s, Vector3(0, 0, 7)), 0, "de frente: la puerta")
+	assert_eq(Sites.side_near(s, Vector3(7, 0, 1)), 1, "por el costado")
+	assert_eq(Sites.side_near(s, Vector3(0.5, 0, -7)), 2, "por atrás")
+	assert_eq(Sites.side_near(s, Vector3(-7, 0, -1)), 3, "por el otro costado")
 
 func test_el_mouse_se_pega_al_lado_mas_cerca_y_el_camino_llega_sin_pisar() -> void:
 	var s := _hut(Vector3(30, 0, 30), 0.3)
@@ -126,6 +137,9 @@ func test_los_lados_salen_del_medio_de_la_planta() -> void:
 			assert_true(absf(gap - 0.7) < 0.001 or absf(out - block) < 0.1, "%s, lado %d: a 0,7 m, o justo afuera del círculo (%.2f m del borde, %.2f del centro)" % [tipo, k, gap, out])
 
 ## La choza: atrás, a 0,7 m de su pared (antes, a la distancia de la puerta: 0,9 m de la pared).
+## Atrás, a 0,7 m de la pared como mínimo; la choza con patio (10-dic), en el borde del patio.
 func test_atras_de_la_choza_a_07_de_la_pared() -> void:
-	var sides := Sites.sides_of(_hut(Vector3.ZERO, 0.0))
-	assert_almost_eq(Vector3(sides[2]).z, -(4.4 * 0.5 + 0.7), 0.001)
+	var s := _hut(Vector3.ZERO, 0.0)
+	var sides := Sites.sides_of(s)
+	assert_almost_eq(Vector3(sides[2]).z, -(Sites.radius_of(s) + 0.7), 0.001)
+	assert_lt(Vector3(sides[2]).z, -(4.4 * 0.5 + 0.7))

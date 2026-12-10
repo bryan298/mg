@@ -402,6 +402,9 @@ func _cut(model: Node3D, e: Dictionary, key: String, frac: float) -> void:
 				sm.shader = RISE
 				sm.set_shader_parameter("albedo", (src as BaseMaterial3D).albedo_color if src is BaseMaterial3D else Color(0.6, 0.45, 0.26))
 				sm.set_shader_parameter("roughness", (src as BaseMaterial3D).roughness if src is BaseMaterial3D else 0.85)
+				if src is BaseMaterial3D:   # el color del vértice (ColorMerge lo pone ahí; Gemini, la sombra horneada)
+					sm.set_shader_parameter("vertex_color", (src as BaseMaterial3D).vertex_color_use_as_albedo)
+					sm.set_shader_parameter("vertex_srgb", (src as BaseMaterial3D).vertex_color_is_srgb)
 				list.append(sm)
 			mats[m] = list
 		e[key] = {"mats": mats, "top": _top_of(mis)}

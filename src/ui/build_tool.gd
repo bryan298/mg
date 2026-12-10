@@ -31,6 +31,7 @@ const CEMETERY_STEP: float = PI / 12.0  ## el cementerio gira de a 15° (la R y 
 const SNAPPED_TEXT := "Pegada al camino · Ctrl la suelta"   ## el aviso con el imán mandando: ni la rueda ni la R la giran
 const SNAP_ROAD: float = 5.0
 const DOOR_GAP: float = 1.5
+const YARD_GAP: float = 0.8    ## la casa con patio (10-dic, "puerta" en Sites): la cerca a esto del borde del camino, no la puerta
 const SNAP_ANGLE: float = PI / 4.0      ## el enganche del giro: los múltiplos de 45°
 const SNAP_ANGLE_TOL: float = PI / 60.0 ## a menos de 3° de uno, se engancha
 const DRAG_PX: float = 6.0         ## el clic apretado: desde cuántos píxeles de arrastre gira (menos, es un clic)
@@ -401,7 +402,7 @@ func _face_sea(pos: Vector3) -> void:
 ## va la obra y con qué giro para que su puerta (el frente +Z, a radio + 0,7 del centro: Sites.door_of)
 ## mire al camino a `gap` m de su borde; `punto` es lo del camino más cerca de `pos` y `d`, la
 ## distancia de `pos` a su borde. {} si no hay camino tan cerca.
-static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_ROAD, gap := DOOR_GAP) -> Dictionary:
+static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_ROAD, gap := DOOR_GAP, yard := false) -> Dictionary:
 	var p := Vector2(pos.x, pos.z)
 	var best_d := INF
 	var best_q := Vector3.INF
@@ -429,7 +430,8 @@ static func road_snap(pos: Vector3, radius: float, paths: Array, reach := SNAP_R
 				if side.dot(p - q) < 0.0: side = -side
 	if best_q == Vector3.INF or best_d - Roads.HALF - radius > reach: return {}
 	var to_road := Vector3(-side.x, 0.0, -side.y)
-	var at := Vector3(best_q.x, pos.y, best_q.z) - to_road * (Roads.HALF + gap + radius + 0.7)
+	var off := Roads.HALF + (radius + YARD_GAP if yard else gap + radius + 0.7)   # la casa con patio, con la cerca cerca del camino
+	var at := Vector3(best_q.x, pos.y, best_q.z) - to_road * off
 	return {"pos": at, "yaw": fposmod(atan2(to_road.x, to_road.z), TAU), "punto": best_q, "d": maxf(best_d - Roads.HALF, 0.0)}
 
 ## Dónde y con qué giro va la obra si el mouse está en `p`: el imán a los caminos (si hay uno cerca,
@@ -439,7 +441,7 @@ func _aim(p: Vector3) -> Vector3:
 	var snap := {}
 	if roads and not roads.roads.is_empty() and not _tracing_kind() and not Sites.BUILDINGS[tipo].get("mar", false) \
 			and not (Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META)):
-		snap = road_snap(p, Sites.radius_of({"tipo": tipo}), roads.roads.map(func(r): return r.puntos))
+		snap = road_snap(p, Sites.radius_of({"tipo": tipo}), roads.roads.map(func(r): return r.puntos), SNAP_ROAD, DOOR_GAP, Sites.BUILDINGS[tipo].has("puerta"))
 	if not snap.is_empty() and terrain and sites:   # el imán suelta si su lugar no sirve y el del mouse sí
 		var keep := yaw
 		var fits := func(at: Vector3, a: float) -> bool:
