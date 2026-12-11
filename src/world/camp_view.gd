@@ -12,7 +12,7 @@ const MIN_HEIGHT: float = 0.35     ## casi vacía, la pila queda a este alto
 ## la comida de la pila (el overlay de SnowCover, parámetro `rot`) y las moscas encima de las que
 ## se pudren rápido. Sale de cuánto se pudre por día con el aire y la lluvia de ahora, no de la
 ## edad de la pila: lo que se ve es "esto se está echando a perder", lo que dicen los paneles.
-const ROT_COLOR := {"pan": Color(0.30, 0.34, 0.22), "carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "pescado_seco": Color(0.50, 0.45, 0.32), "carne_ahumada": Color(0.30, 0.26, 0.14), "pescado_ahumado": Color(0.44, 0.40, 0.16), "manzanas": Color(0.32, 0.15, 0.05),
+const ROT_COLOR := {"pan": Color(0.30, 0.34, 0.22), "carne": Color(0.36, 0.30, 0.12), "pescado_fresco": Color(0.42, 0.47, 0.13), "pescado": Color(0.46, 0.42, 0.18), "pescado_seco": Color(0.50, 0.45, 0.32), "anguila": Color(0.30, 0.32, 0.26), "carne_ahumada": Color(0.30, 0.26, 0.14), "pescado_ahumado": Color(0.44, 0.40, 0.16), "manzanas": Color(0.32, 0.15, 0.05),
 	"bayas": Color(0.22, 0.09, 0.15), "queso": Color(0.30, 0.55, 0.48), "galleta": Color(0.44, 0.34, 0.16),
 	"huevos": Color(0.36, 0.38, 0.22), "leche": Color(0.62, 0.60, 0.38),   # 7-dic: los huevos verdosos, la leche cortada
 	"nabo": Color(0.36, 0.27, 0.20), "habas": Color(0.20, 0.24, 0.16), "grano": Color(0.38, 0.40, 0.30),   # la siembra: nabo pardo, habas con moho, grano húmedo
@@ -60,7 +60,7 @@ static func model_key(kind: String) -> String:
 	return String(PILE_STAND_IN.get(kind, kind)).replace("ñ", "n")
 
 ## Pilas que usan el modelo de otra mientras llega el suyo (10-dic: el lote 12 de Gemini, docs/CONTRATO_GEMINI.md).
-const PILE_STAND_IN := {"pescado_seco": "pescado"}
+const PILE_STAND_IN := {"pescado_seco": "pescado", "anguila": "pescado_fresco"}
 
 static func pile_scale(n: int, full: int) -> float:
 	if n <= 0 or full <= 0: return 0.0

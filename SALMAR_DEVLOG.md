@@ -5036,6 +5036,21 @@ La primera de las cinco fuentes de comida nuevas (`docs/FUENTES_COMIDA.md`), pro
 - **Gemini:** fases 17 a 20 escritas en `docs/AUDITORIA_GEMINI.md` (la cadena del grano, el hierro, el ayuntamiento y
   los niveles, las partidas largas), las cuatro que eligió el usuario.
 
+## Las nasas de anguilas (10 de diciembre, a la noche)
+
+- **El marisqueo, descartado por el usuario:** dependía de la marea baja y en `reinicio` el mar no tiene marea.
+- **La nasa:** una obra menor sin puesto en la orilla de un lago, que revisa el pescador cuya zona la cubre. Pica poco
+  en primavera y verano, mucho en otoño (más con lluvia) y nada en invierno. Lo de adentro se pudre a las 48 horas; se
+  rompe a las 10 revisiones y se remienda con lino. `Traps` (puro), como el gallinero: lo atrapado no es comida hasta
+  que se saca.
+- **Medido:** 19 anguilas por nasa y año, casi todo en otoño; un pescador saca unos 290 pescados. Todas las semillas
+  tienen lagos, a 88–182 m del campamento.
+- **Lo que costó:** la regla general de construir no deja ninguna obra en la orilla de un lago (la capa del lago entra
+  varios metros); la nasa pide solo el centro en seco y se gira sola hacia el agua. La ficha va en el renglón de las
+  obras sin puesto, como el pozo. En el menú, la salina pasó a Materiales para que Comida entre en tres filas.
+- **El secadero, de paso (el consejo):** una tanda a medio colgar no se arruinaba nunca y guardaba pescado fresco gratis
+  todo el verano; ahora se arruina con lluvia o calor como la llena.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

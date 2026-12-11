@@ -15,7 +15,7 @@ y le da al jugador una decisión nueva. Todo número va marcado **PROPUESTO**: l
 | # | Fuente | Por qué en este orden |
 |---|---|---|
 | 1 | Secadero de pescado | Un taller más, del tipo de la carbonera; el clima ya existe |
-| 2 | Marisqueo | Un recurso de la costa más (Harvest), con la marea |
+| 2 | ~~Marisqueo~~ | Descartado por el usuario (10-dic): en `reinicio` el mar no tiene marea |
 | 3 | Nasas y anguilas | Obra menor del pescador, con desgaste y podredumbre adentro |
 | 4 | Huerta del patio | Toca el Decider (una tarea de la casa) |
 | 5 | Cerdos en el bosque | Un animal nuevo con su conducta: lo más grande |
@@ -100,7 +100,10 @@ El jugador emulado no las construye, así que `aldea.sh` no las prueba: lo que v
   pila del pescado seco en el granero (no tiene lugar libre: el índice de cada pila es su id, así que va al final cuando
   llegue el modelo).
 
-## 2. Marisqueo con la marea
+## 2. Marisqueo con la marea (descartado)
+
+**Descartado por el usuario el 10-dic.** Dependía de la marea baja, y en `reinicio` el mar tiene nivel fijo (la
+`TideSystem` era de la versión de antes del reinicio). Se pasó a las nasas. Lo de abajo queda como registro.
 
 - **Qué era:** mejillones, lapas y berberechos en las rocas de la bajamar, en las costas frías del Atlántico Norte
   (los concheros medievales). Es trabajo duro, frío y mojado, de poco alimento por kilo, y se agota si se raspa todo.
@@ -139,10 +142,28 @@ El jugador emulado no las construye, así que `aldea.sh` no las prueba: lo que v
 
   | | |
   |---|---|
-  | Nasa | 2 madera + 1 lino; dura 10 recogidas y se repara con 1 lino; hasta 3 por pescador |
-  | Pique por nasa y día | primavera y verano 0.5; otoño 1.5 a 2 (×1.5 con lluvia); invierno en lago helado 0 |
-  | `anguila` | sacia 45, vida 2.5 días |
-  | En el ahumadero | 4 anguilas + 2 leña → `anguila_ahumada`, vida 60 días |
+  | Nasa | 2 madera + 1 lino; ayuntamiento nivel 2; obra menor sin puesto |
+  | Quién | el pescador cuya choza la cubre con su zona (22 m); dos no van a la misma |
+  | Pique por nasa y día | primavera y verano 0,5; otoño 1,75; ×1,5 con lluvia; invierno 0 (el lago se hiela) |
+  | Revisión | con 2 adentro, o con 1 que lleva 36 h; tarda 20 s |
+  | Se pudre | lo de adentro, a las 48 h de la primera anguila |
+  | Desgaste | se rompe a las 10 revisiones; se repara con 1 lino |
+  | `anguila` | sacia 45, vida 2,5 días |
+
+- **Medido** con `tools/sondas/medir_nasas.gd` (la lluvia real hora por hora, 4 semillas × 3 años, un pescador ideal
+  que la revisa en cuanto toca): **19 anguilas por nasa y año** (primavera 2,5, verano 3,7, otoño 12,4, invierno 0,8 de
+  lo que quedó del otoño), 1,5 por revisión, 17 por lino. Son unos 11 días-persona por nasa; con tres, unos 33. Un
+  pescador saca unos 290 pescados por año: es un agregado chico y de otoño, que pide ir a la orilla de un lago.
+- **Los lagos:** todas las semillas medidas los tienen (unos 100 lugares de pesca de lago cada una), pero el más cerca
+  queda a 88–182 m del campamento: las nasas piden una choza del pescador junto a un lago.
+- **Hecho (10-dic):** `src/work/traps.gd` (puro), la obra (solo pide el centro en seco: la capa del lago se mete
+  varios metros tierra adentro y ninguna obra con la regla general entraba en la orilla), el trabajo del pescador
+  (`Decider.trap_job_of`, antes que la pila llena o la zona sin peces), el paso `nasa`, el tic por hora
+  (`Sites.tend_traps`), el guardado, la ficha y la vista (`Sumergida`/`Rota`). Pruebas: `test/unit/test_nasas.gd`.
+  Sonda con fotos: `tools/sondas/sonda_nasa.gd`.
+- **Falta:** la receta del ahumadero (4 anguilas + 2 leña → `anguila_ahumada`): agrega una pila a un edificio que ya
+  existe, va aparte. El modelo, la pila y el ícono (lote 12 de Gemini; hasta entonces, la estaca del cementerio, la tina
+  del pescado fresco y el ícono del pescador). La anguila no entra al granero (no tiene lugar para su pila).
 
 ## 4. Huerta del patio (la activa)
 

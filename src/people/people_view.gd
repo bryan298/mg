@@ -217,6 +217,7 @@ static func anim_for(walking: bool, st: Dictionary, step_t: float) -> String:
 		"partir", "trillar", "taller": return ANIM_CHOP   # trillar: el golpe por arriba, con el mayal   # salar (11e): el golpe de trabajo que se repite, con las manos vacías (el revisor: con agarrar se quedaba agachado quieto)
 		"rastrillar": return ANIM_RAKE
 		"secadero": return ANIM_TAKE   # 10-dic: cuelga y descuelga el pescado de los palos, con las manos
+		"nasa": return ANIM_TAKE   # 10-dic: levanta la nasa y saca las anguilas, o remienda el mimbre
 		"carbonera":   # 7-dic: apila los atados, tapa con la pala, vigila (cada tanto tapa un respiradero) y rastrilla el carbón
 			match String(st.get("accion", "")):
 				"apilar": return ANIM_TAKE

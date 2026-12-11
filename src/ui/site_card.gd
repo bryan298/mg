@@ -29,7 +29,7 @@ var _store_bar: ProgressBar = null  ## y su barra (docs/referencias/almacen/alma
 ## El ícono de cada comida del granero (10c)
 const STORE_ICON := {"leña": "firewood", "tablones": "planks", "tejas": "tiles", "piel": "hide", "abrigo": "leather", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "pan": "bread", "carbon": "charcoal", "lingote": "iron_ingot",
 	"madera": "wood", "piedra": "stone", "harina": "flour", "sal": "salt_sack", "arcilla": "clay", "mineral": "iron_ore", "arco": "bow", "flechas": "arrows"}   ## lo del almacén (como la barra de abajo); el depósito y lo nuevo (la tanda de almacenes)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "pescado_seco": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "pescado_seco": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "anguila": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
 const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}
@@ -753,6 +753,24 @@ static func hunt_text(wild: Wildlife, c: Vector3, r: float) -> String:
 	var where := (" Adentro de la zona pasta%s %d." % ["" if inside == 1 else "n", inside]) if inside > 0 else " Pero pastan fuera de la zona: mové la zona hacia el manchón."
 	return "En su zona: %s con ciervos (%s).%s Deja %d en cada uno para que la manada crezca.%s" % ["un manchón" if parts.size() == 1 else "%d manchones" % parts.size(), ", ".join(parts), where, int(Hunting.LIMIT.ciervo), boar_txt]
 
+## Por qué nadie revisa una nasa (10-dic, Traps; "" si alguien la revisa): sin choza del pescador que la cubra, o con
+## la choza sin pescador.
+func trap_nobody(s: Dictionary) -> String:
+	var huts: Array = sites.trap_huts(s) if sites else []
+	if huts.is_empty(): return "Ningún pescador la revisa: tiene que quedar en la zona de una choza del pescador."
+	if people == null: return ""
+	for id in huts:
+		if not Jobs.workers_of(people.all(), int(id)).is_empty(): return ""
+	return "La choza del pescador que la cubre no tiene pescador: nadie la revisa."
+
+## Lo que entra en la pila de una nasa (10-dic).
+func trap_room(s: Dictionary) -> int:
+	var n := 0
+	if stocks:
+		for p in stocks.piles:
+			if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "anguila": n += int(p.n)
+	return Crafts.FULL - n
+
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
 	if _reach2 and not Storage.is_store(s): _reach2.hide_ring()
@@ -942,7 +960,7 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 		_bell_btn.text = "  Ya pasó: que vuelvan a lo suyo  " if on else "  Tocar la campana  "
 		_bell_btn.tooltip_text = "Todos se quedan adentro mientras suene; el cazador vigila." if not on else "Apaga la campana: todos vuelven a lo suyo."
 	var keeps := Storage.is_store(s)
-	_store.visible = done and (keeps or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false) or info.get("campana", false))
+	_store.visible = done and (keeps or info.get("pozo", false) or info.get("cementerio", false) or info.get("fosa", false) or info.get("campana", false) or info.get("nasa", false))
 	_store_total.visible = done and keeps
 	_store_bar.visible = done and keeps
 	for st_tipo in _store_rows: (_store_rows[st_tipo] as Control).visible = done and keeps and String(s.tipo) == st_tipo
@@ -954,6 +972,14 @@ func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
 	if info.get("campana", false):
 		_store.text = "Suena: todos adentro de las casas; el cazador vigila." if sites.ringing(int(s.id)) else "Si hay lobos o un jabalí cerca de la aldea, tocala: todos se meten en las casas y el cazador sale."
 		_store.add_theme_color_override("font_color", UIStyle.INK_RED if sites.ringing(int(s.id)) else UIStyle.INK_SOFT)
+		return
+	if info.get("nasa", false):   # la nasa (10-dic, Traps): sin puesto; lo que pica, lo de adentro, el desgaste y si alguien la revisa
+		var wt: Dictionary = weather_now.call() if weather_now.is_valid() else {}
+		_store.text = Traps.state_text(s, GameClock.season_of(Clock.day), float(wt.get("rain", 0.0)), float(Clock.day) * 24.0 + Clock.hour, trap_nobody(s), trap_room(s))
+		if Traps.broken(s) and stocks:
+			if stocks.amount("lino") <= 0: _store.text += "\nNo hay lino en ninguna pila: hace falta un campo de lino."
+			elif Decider.near_pile(stocks, stocks.pile_of("lino", s.pos), s.pos) < 0: _store.text += "\nEl lino está lejos: hace falta una pila de lino a menos de %d m de la nasa." % int(Storage.HAUL_MAX_M)
+		_store.add_theme_color_override("font_color", UIStyle.INK_RED if trap_nobody(s) != "" or Traps.broken(s) else UIStyle.INK_SOFT)
 		return
 	if info.get("pozo", false):
 		_store.text = "Agua dulce: acá toman y llenan el balde los que viven cerca."

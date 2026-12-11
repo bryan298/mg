@@ -116,6 +116,7 @@ func _process(delta: float) -> void:
 			show_levels(e.niveles, {shown_kind: have}, {shown_kind: full})
 		if e.has("smoke") and info_s.has("humo"): (e.smoke as CPUParticles3D).emitting = smokes(s, int(sites.staffed.get(int(id), 0)) > 0)   # el ahumadero y la carbonera (7-dic)
 		if bool(info_s.get("secadero", false)) and e.get("building") != null and String(s.estado) == "lista": _show_drying(e, s)   # el secadero (10-dic): lo colgado
+		if bool(info_s.get("nasa", false)) and e.get("building") != null and String(s.estado) == "lista": _show_trap(e, s)   # la nasa (10-dic): hundida o rota
 		if bool(info_s.get("carbonera", false)) and e.get("building") != null and String(s.estado) == "lista": _show_charcoal(e, s)   # la carbonera (7-dic): la etapa del montículo
 		if not Sites.is_home(s): continue
 		var lived := sites.lived(int(id))
@@ -490,6 +491,20 @@ func _show_drying(e: Dictionary, s: Dictionary) -> void:
 	if String(e.get("colgado", "")) == want: return
 	e["colgado"] = want
 	for k in e.colgados: (e.colgados[k] as Node3D).visible = k == want
+
+## La nasa (10-dic, Traps): hundida o rota (los nodos Sumergida y Rota del nasa.glb del lote 12 de Gemini; Levantada
+## queda para cuando el que la revisa la tiene en la mano). Si el modelo no los tiene (el de muestra), no toca nada.
+func _show_trap(e: Dictionary, s: Dictionary) -> void:
+	if not e.has("nasa_nodos"):
+		var found := {}
+		for k in ["Sumergida", "Levantada", "Rota"]:
+			var n: Node3D = (e.building as Node3D).find_child(k, true, false)
+			if n: found[k] = n
+		e["nasa_nodos"] = found
+	var want := "Rota" if Traps.broken(s) else "Sumergida"
+	if String(e.get("nasa_estado", "")) == want: return
+	e["nasa_estado"] = want
+	for k in e.nasa_nodos: (e.nasa_nodos[k] as Node3D).visible = k == want
 
 ## La carbonera (7-dic): muestra la etapa del montículo (Charcoal.stage: Etapa_vacia, _cono, _tapada, _abierta del
 ## modelo) y esconde las otras. Si el modelo no las tiene, no toca nada.

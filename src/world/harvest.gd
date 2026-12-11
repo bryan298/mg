@@ -64,6 +64,20 @@ func add_fishing(spots: Array) -> void:
 		var s: Dictionary = spots[k]
 		nodes.append({"tipo": "pesca", "kind": "pesca", "idx": k, "pos": s.pos, "r": 0.2, "mira": s.mira, "agua": s.agua})
 
+## El lugar de pesca de LAGO más cerca de `pos`, a menos de `radius` (−1 si no hay): donde se para el que revisa una
+## nasa (10-dic, Traps) y lo que pide para ponerla.
+func lake_spot_near(pos: Vector3, radius: float) -> int:
+	var best := -1
+	var bd := radius
+	for i in range(maxi(_first_fish, 0), nodes.size()):
+		var n: Dictionary = nodes[i]
+		if String(n.get("tipo", "")) != "pesca" or String(n.get("agua", "mar")) != "lago": continue
+		var d := Vector2(float(n.pos.x) - pos.x, float(n.pos.z) - pos.z).length()
+		if d <= bd:
+			bd = d
+			best = i
+	return best
+
 ## Dónde va el medallón de algo (sobre el agua, el de un lugar de pesca).
 func mark_pos(id: int) -> Vector3:
 	return nodes[id].get("mira", nodes[id].pos)

@@ -169,7 +169,7 @@ const RUBROS := ["verduras", "pescado", "lena", "panos"]
 ## Lo que lleva cada rubro (las claves de Market) y el reparto propuesto entre los puestos.
 const RUBRO_GOODS := {"verduras": ["comida", "agua"], "pescado": ["comida"], "lena": ["leña"], "panos": ["ropa"]}
 const RUBRO_SHARE := {"verduras": 0.40, "lena": 0.25, "pescado": 0.20, "panos": 0.15}
-const MEAT_FISH := ["pescado", "pescado_fresco", "pescado_ahumado", "pescado_seco", "carne", "carne_ahumada"]
+const MEAT_FISH := ["pescado", "pescado_fresco", "pescado_ahumado", "pescado_seco", "anguila", "carne", "carne_ahumada"]
 const CLOTHES := ["abrigo", "ropa", "zapatos"]
 const RUBRO_NAME := {"verduras": "verduras y pan", "pescado": "pescado y carne", "lena": "leña y carbón", "panos": "paños y cuero"}
 

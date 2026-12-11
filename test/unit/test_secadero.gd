@@ -87,6 +87,11 @@ func test_el_tiempo_lo_seca_o_lo_arruina() -> void:
 	var half := {"colgado": 8}
 	Drying.tick(half, 48.0, 5.0, 0.0, 0.0)
 	assert_eq(float(half.get("secado", 0.0)), 0.0, "una tanda a medio colgar no empieza a secarse")
+	Drying.tick(half, 6.0, Drying.SPOIL_C + 1.0, 0.0, 0.0)
+	assert_almost_eq(float(half.get("dano", 0.0)), Drying.SPOIL_6H, 0.0001, "pero con calor se arruina igual: no es pescado guardado gratis")
+	var dry := {"colgado": Drying.LOAD, "secado": 1.0}
+	Drying.tick(dry, 24.0, 5.0, 1.0, 0.0)
+	assert_eq(float(dry.get("dano", 0.0)), 0.0, "la tanda ya seca no se arruina esperando que la descuelguen")
 
 func test_la_tanda_perdida_se_tira() -> void:
 	var s := {"colgado": Drying.LOAD, "secado": 0.4}
@@ -102,6 +107,7 @@ func test_lo_que_da_al_descolgar() -> void:
 
 func test_lo_que_dice_la_ficha() -> void:
 	assert_eq(Drying.state_text({"colgado": 4}, 5.0, 0.0), "Cuelga pescado fresco: 4 de 12 en los palos.")
+	assert_eq(Drying.state_text({"colgado": 4, "dano": 0.25}, 5.0, 0.0), "Cuelga pescado fresco: 4 de 12 en los palos (se arruinó el 25 %).", "a medias también avisa lo arruinado")
 	assert_true(Drying.state_text({"colgado": 12, "secado": 0.5}, 5.0, 0.0).contains("50 % seca"), "cuánto falta")
 	assert_true(Drying.state_text({"colgado": 12, "secado": 0.5}, 5.0, 0.0).contains("%d horas" % ceili(Drying.DRY_H * 0.5)), "en horas de buen tiempo")
 	assert_true(Drying.state_text({"colgado": 12, "secado": 0.5}, 5.0, 1.0).contains("se arruina"), "con lluvia lo avisa")
@@ -150,11 +156,13 @@ func test_el_tiempo_corre_sobre_los_secaderos() -> void:
 	assert_eq(s.dry_racks(Drying.DRY_H, 5.0, 0.0, 0.0), 0)
 	assert_eq(Drying.phase(s.get_site(a)), "seco", "la llena se secó")
 	assert_eq(float(s.get_site(b).get("secado", 0.0)), 0.0, "la de a medias no")
-	assert_eq(s.dry_racks(48.0, 5.0, 1.0, 0.0), 0, "la seca ya no se arruina")
+	assert_eq(s.dry_racks(48.0, 5.0, 1.0, 0.0), 6, "dos días de lluvia: la seca no se arruina, la de a medias se pierde")
+	assert_eq(Drying.phase(s.get_site(a)), "seco")
 	s.get_site(a)["colgado"] = Drying.LOAD
 	s.get_site(a).erase("secado")
 	assert_eq(s.dry_racks(24.0, 5.0, 1.0, 0.0), Drying.LOAD, "un día entero de lluvia: se pierde la tanda")
 	# Demoler devuelve lo colgado
+	s.get_site(b)["colgado"] = 6
 	assert_eq(int(Sites.demolish_yield(s.get_site(b)).back.get("pescado_fresco", 0)), 6, "lo colgado vuelve al demoler")
 
 func test_el_secadero_entero() -> void:

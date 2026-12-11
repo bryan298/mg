@@ -47,11 +47,13 @@ static func good_weather(air_c: float, rain: float) -> bool:
 static func bad_weather(air_c: float, rain: float) -> bool:
 	return rain >= RAIN_SPOIL or air_c > SPOIL_C
 
-## Pasan `hours` horas con este tiempo (puro, cambia la obra): la tanda llena se seca o se arruina. Devuelve los
-## pescados que se perdieron enteros (la tanda arruinada del todo: hay que contarlos como podridos), 0 si no.
+## Pasan `hours` horas con este tiempo (puro, cambia la obra): la tanda llena se seca; colgado, llena o a medias, se
+## arruina con lluvia o calor (a medias no se secaba ni se arruinaba: en verano quedaba pescado fresco guardado gratis,
+## el revisor del 10-dic). Devuelve los pescados que se perdieron enteros (la tanda arruinada del todo: hay que
+## contarlos como podridos), 0 si no.
 static func tick(s: Dictionary, hours: float, air_c: float, rain: float, gale: float) -> int:
-	if hours <= 0.0 or phase(s) != "secando": return 0
-	if good_weather(air_c, rain):
+	if hours <= 0.0 or int(s.get("colgado", 0)) <= 0 or phase(s) == "seco": return 0
+	if phase(s) == "secando" and good_weather(air_c, rain):
 		s["secado"] = minf(float(s.get("secado", 0.0)) + hours / DRY_H * (1.0 + WIND_BONUS * clampf(gale, 0.0, 1.0)), 1.0)
 	elif bad_weather(air_c, rain):
 		s["dano"] = minf(float(s.get("dano", 0.0)) + SPOIL_6H * hours / 6.0, 1.0)
@@ -110,7 +112,7 @@ static func state_text(s: Dictionary, air_c: float, rain: float) -> String:
 	var n := int(s.get("colgado", 0))
 	var lost := roundi(clampf(float(s.get("dano", 0.0)), 0.0, 1.0) * 100.0)
 	match phase(s):
-		"cargando": return "Cuelga pescado fresco: %d de %d en los palos." % [n, LOAD]
+		"cargando": return "Cuelga pescado fresco: %d de %d en los palos%s." % [n, LOAD, (" (se arruinó el %d %%)" % lost) if lost > 0 else ""]
 		"seco": return "La tanda está seca: da %d pescados secos al descolgarla%s." % [yield_of(s), (" (se arruinó el %d %%)" % lost) if lost > 0 else ""]
 	var why := wait_why(s, 0, 0, air_c, rain)
 	return "Tanda colgada: %d %% seca%s. %s." % [roundi(float(s.get("secado", 0.0)) * 100.0), (", se arruinó el %d %%" % lost) if lost > 0 else "", why.substr(0, 1).to_upper() + why.substr(1)]

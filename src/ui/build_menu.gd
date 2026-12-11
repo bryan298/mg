@@ -8,8 +8,8 @@ extends RefCounted
 ## [clave, nombre, edificios]: el orden de las pestañas y, adentro, el de las tarjetas.
 const CATEGORIES := [
 	["vivienda", "Vivienda", ["choza"]],
-	["comida", "Comida", ["recolectora", "cazador", "pescador", "granja", "molino", "panaderia", "gallinero", "corral_cabras", "salina", "saladero", "secadero", "ahumadero"]],
-	["materiales", "Materiales", ["lenador", "lenera", "aserradero", "cantera", "barrero", "horno_tejas", "carbonera", "mina_hierro", "horno_metales"]],
+	["comida", "Comida", ["recolectora", "cazador", "pescador", "granja", "molino", "panaderia", "gallinero", "corral_cabras", "saladero", "secadero", "nasa", "ahumadero"]],
+	["materiales", "Materiales", ["lenador", "lenera", "aserradero", "cantera", "barrero", "salina", "horno_tejas", "carbonera", "mina_hierro", "horno_metales"]],   # la salina, acá desde el 10-dic (la nasa no entraba en Comida)
 	["talleres", "Talleres", ["curtiduria", "tejedor", "sastre", "zapatero"]],
 	["almacenes", "Almacenes y transporte", ["deposito", "almacen", "granero", "mercado", "corral"]],
 	["aldea", "Aldea", ["ayuntamiento", "pozo", "curandera", "campana", "cementerio", "fosa"]],
@@ -28,6 +28,7 @@ const BLURB := {
 	"salina": "Saca sal del mar en sus estanques. Va en la orilla del mar.",
 	"saladero": "Sala el pescado para que dure el invierno.",
 	"secadero": "Seca el pescado al viento frío, sin sal ni leña. La lluvia y el calor lo arruinan.",
+	"nasa": "Atrapa anguilas en la orilla de un lago, sobre todo en otoño. La revisa el pescador; se gasta y se repara con lino.",
 	"curtiduria": "Curte las pieles en sus tinas y cose abrigos para el invierno.",
 	"lenador": "Tala los árboles de su zona y trae troncos.",
 	"lenera": "Tala y parte los troncos en atados de leña para las casas.",

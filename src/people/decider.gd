@@ -181,6 +181,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var pen_feed := -1   # y la pila de donde trae la comida del comedero
 	var coal_wood := -1  # y la pila de leña de donde trae, para apilar
 	var dry_task := ""   # el secadero (10-dic, Drying): "colgar" o "descolgar"
+	var trap_job := {}   # las nasas del pescador (10-dic, Traps): {obra, tarea, lino (la pila), orilla (el lugar de pesca)}
 	var dry_fish := -1   # y la pila de pescado fresco de donde trae, para colgar
 	var job_recipe := {}  # y la receta que hace (el ahumadero tiene dos: la de lo que más se pudre, 7-dic)
 	var job_fuel := -1   # y la de leña, si el horno no tiene para la próxima tanda
@@ -219,7 +220,11 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if pen_task != "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now):
 				pen_task = ""
 				pen_why = "no llegan " + Sites.named(String(job_site.tipo), "a")
-		if Sites.stopped(job_site) and ctx_sites:   # parado por su meta (10·1): espera en su puesto hasta que baje del mínimo
+		if String(info.get("cosecha", "")) == "pesca" and ctx_sites and harvest:
+			trap_job = trap_job_of(p, job_site, ctx, now)
+		if not trap_job.is_empty():   # las nasas (10-dic, Traps): antes que la pila llena o la zona sin peces (lo de adentro se pudre)
+			scores["oficio"] = JOB_SCORE
+		elif Sites.stopped(job_site) and ctx_sites:   # parado por su meta (10·1): espera en su puesto hasta que baje del mínimo
 			idle_why = Limits.wait_why(ctx_sites.product_total(Limits.product_of(String(job_site.tipo)), stocks), Limits.of(job_site), String(job_site.tipo))
 			scores["puesto"] = JOB_IDLE_SCORE
 		elif info.has("salina"):   # la salina (11d): rastrilla cuando los estanques tienen sal
@@ -979,6 +984,20 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar " + String(words[0])),
 				Plan.take(coat_pile, pile.centro, String(words[1]), 1),
 				Plan.wear(String(words[2]))]
+		"oficio" when not trap_job.is_empty():   # las nasas (10-dic, Traps): a revisarla o a repararla con lino
+			var nasa: Dictionary = ctx_sites.get_site(int(trap_job.obra))
+			var spot: Dictionary = harvest.nodes[int(trap_job.orilla)] if int(trap_job.orilla) >= 0 else {"pos": nasa.pos, "mira": nasa.pos}
+			var stand: Vector3 = spot.pos
+			if String(trap_job.tarea) == "revisar":
+				plan = [Plan.go_to(stand, "va a revisar la nasa"), Plan.trap(int(nasa.id), spot.mira, "revisar", Traps.CHECK_S, "levanta la nasa y saca las anguilas")]
+			else:
+				var pile: Dictionary = stocks.piles[int(trap_job.lino)]
+				reserve = int(trap_job.lino)
+				reserve_n = Traps.REPAIR_LINO
+				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar lino para la nasa"),
+					Plan.take(int(trap_job.lino), pile.centro, "agarra un atado de lino", Traps.REPAIR_LINO),
+					Plan.go_to(stand, "lleva el lino a la nasa"),
+					Plan.trap(int(nasa.id), spot.mira, "reparar", Traps.REPAIR_S, "remienda la nasa con el lino")]
 		"oficio" when pen_task != "":   # los corrales (7-dic, Livestock): a juntar los huevos u ordeñar; o comida al comedero
 			var sp := Livestock.info(String(job_site.tipo))
 			var b := Basis(Vector3.UP, float(job_site.yaw))
@@ -1906,6 +1925,37 @@ static func near_pile(stocks: Stocks, i: int, at: Vector3) -> int:
 	if i < 0 or stocks == null: return -1
 	var u: Vector3 = stocks.piles[i].uso
 	return i if Vector2(u.x - at.x, u.z - at.z).length() <= Storage.HAUL_MAX_M else -1
+
+## La nasa que le toca al pescador (10-dic, Traps): de las de la zona de su choza, la que no va a revisar otro
+## (`ctx.nasas`: obra → quién va), que no esté cortada, con algo que hacer. Lo de adentro va primero, la que se pudre
+## antes; después, reparar la rota más cerca (con lino libre cerca de ella). {} si no hay nada.
+static func trap_job_of(p: Person, job_site: Dictionary, ctx: Dictionary, now: float) -> Dictionary:
+	var ctx_sites: Sites = ctx.get("sites")
+	var harvest: Harvest = ctx.get("harvest")
+	var stocks: Stocks = ctx.get("stocks")
+	if ctx_sites == null or harvest == null or stocks == null: return {}
+	var info: Dictionary = Sites.BUILDINGS[job_site.tipo]
+	var center := Sites.zone_center(job_site)
+	var claims: Dictionary = ctx.get("nasas", {})
+	var best := {}
+	var best_key := INF
+	for s in ctx_sites.sites:
+		if String(s.estado) != "lista" or not bool(Sites.BUILDINGS[s.tipo].get("nasa", false)): continue
+		if Vector2(float(s.pos.x) - center.x, float(s.pos.z) - center.z).length() > float(info.zona): continue
+		if claims.has(int(s.id)) and int(claims[int(s.id)]) != p.id: continue
+		if ctx_sites.blocked(int(s.id), now) or _dangerous(ctx, s.pos): continue
+		var own := -1
+		for i in stocks.piles.size():
+			if int(stocks.piles[i].get("obra", -1)) == int(s.id) and String(stocks.piles[i].tipo) == "anguila": own = i
+		var room := Crafts.FULL - (int(stocks.piles[own].n) if own >= 0 else 0)
+		var lino := near_pile(stocks, stocks.pile_of("lino", s.pos), s.pos)
+		var task := Traps.task(s, now, room, stocks.free_of(lino) if lino >= 0 else 0)
+		if task == "": continue
+		var key: float = Traps.hours_left(s, now) if task == "revisar" else 1000.0 + Vector2(float(s.pos.x) - p.position.x, float(s.pos.z) - p.position.z).length()
+		if key < best_key:
+			best_key = key
+			best = {"obra": int(s.id), "tarea": task, "lino": lino, "orilla": harvest.lake_spot_near(s.pos, Traps.SHORE_M)}
+	return best
 
 ## Por qué espera un taller cuando lo que necesita está, pero lejos (puro).
 static func far_input_why() -> String:

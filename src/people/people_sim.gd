@@ -221,6 +221,8 @@ func step(delta: float) -> void:
 	if sites:   # el secadero (10-dic, Drying): el aire frío y seco seca lo colgado; la lluvia y el calor lo arruinan
 		var lost := sites.dry_racks(delta / GameClock.SECONDS_PER_DAY_HOUR, air_c, float(_weather.get("rain", 0.0)), float(_weather.get("gale", 0.0)))
 		if lost > 0 and stocks: stocks.spoil_elsewhere("pescado_fresco", lost)
+		var eels := sites.tend_traps(delta / GameClock.SECONDS_PER_DAY_HOUR, GameClock.season_of(Clock.day), float(_weather.get("rain", 0.0)), now_hours())   # las nasas (10-dic, Traps)
+		if eels > 0: stats["anguilas_podridas"] = int(stats.get("anguilas_podridas", 0)) + eels
 	if stocks:   # la comida que se pudre (11c): con el calor y la lluvia; bajo techo, la mitad (10a)
 		var rot_h := delta / GameClock.SECONDS_PER_DAY_HOUR
 		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
@@ -830,6 +832,41 @@ func _run(p: Person, t: float) -> float:
 					s["comedero"] = float(s.get("comedero", 0.0)) + float(p.carry_n)
 					stocks.consumed(p.carry, p.carry_n)
 					stats["comida_animales"] = int(stats.get("comida_animales", 0)) + p.carry_n
+					p.carry = ""
+					p.carry_n = 0
+			sites.changed.emit(site_id)
+			_next(p)
+			return t - need
+		"nasa":   # las nasas (10-dic, Traps): saca las anguilas a su pila o la remienda con el lino que trae
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			if s.is_empty() or String(s.get("estado", "")) != "lista" or not bool(Sites.BUILDINGS[s.tipo].get("nasa", false)):
+				_fail(p)
+				return t - need
+			match SaveGame.text(st, "accion"):
+				"revisar":   # lo de adentro, a su pila: recién ahí es comida (como los huevos del gallinero)
+					var own := -1
+					for i in stocks.piles.size():
+						if int(stocks.piles[i].get("obra", -1)) == site_id and String(stocks.piles[i].tipo) == "anguila": own = i
+					var room := Crafts.FULL - (int(stocks.piles[own].n) if own >= 0 else 0)
+					var n := Traps.collect(s, room)
+					if n <= 0:
+						_fail(p)
+						return t - need
+					stocks.harvested("anguila", n)
+					stocks.deposit_at(own, "anguila", n)
+					stats["hecho_nasa"] = int(stats.get("hecho_nasa", 0)) + n
+				"reparar":   # el lino que trae se gasta en el mimbre
+					if p.carry != "lino" or p.carry_n < Traps.REPAIR_LINO or not Traps.broken(s):
+						_fail(p)   # lo que trae vuelve a la pila (en _drop)
+						return t - need
+					Traps.repair(s)
+					stocks.consumed("lino", Traps.REPAIR_LINO)
+					if p.carry_n > Traps.REPAIR_LINO: stocks.put_back("lino", p.carry_n - Traps.REPAIR_LINO, p.position)
 					p.carry = ""
 					p.carry_n = 0
 			sites.changed.emit(site_id)
@@ -1946,7 +1983,7 @@ func _decide(p: Person) -> void:
 	var d := Decider.choose(p, {"hour": Clock.hour, "camp": camp, "from": p.position, "taken": _taken_near(p),
 		"stocks": stocks, "water": _water_sources(), "tent": tent_of(p), "bed": bed_name(p), "harvest": harvest, "sites": sites, "fields": fields, "roads": roads, "oxen": oxen, "ox_hold": _ox_hold() if Decider.is_laborer(p, Clock.day) else {},
 		"day": Clock.day, "now": now_hours(), "job": job_site(p), "home": _home_of(p), "air": air_c, "weather": _weather, "deaths": deaths, "burials": burials, "wildlife": wildlife, "hunts": _hunts_for(p) if _is_hunter(p) else {}, "wild_state": _wild_state,
-		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": _rescues_for(p) if not fallen.is_empty() else {}, "pile_ok": func(i: int) -> bool: return not vetoed(p.id, "p%d" % i), "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
+		"coatless": _coatless(), "danger": _danger, "wolf_danger": func(pos: Vector3) -> bool: return wildlife_run != null and wildlife_run.danger_at(pos, 8.0, ["lobo"]), "fallen": fallen, "rescues": _rescues_for(p) if not fallen.is_empty() else {}, "nasas": _trap_claims() if _fishes(p) else {}, "pile_ok": func(i: int) -> bool: return not vetoed(p.id, "p%d" % i), "wolf_near": _wolf_near, "bed_of": _bed_of, "bed_near": _bed_near,
 		"care_hut": _care_hut, "care_bed": func(pos: Vector3) -> Array: return _care_bed(pos, p), "patients_of": _patients_of})
 	_serial[p.id] = _serial.get(p.id, 0) + 1
 	p.plan = d.plan
@@ -2475,6 +2512,7 @@ static func _tool_of(st: Dictionary) -> String:
 		"enterrar": return "pala"
 		"carbonera": return "pala"   # 7-dic: la pala de tapar la carbonera
 		"secadero": return ""   # 10-dic: cuelga con las manos
+		"nasa": return ""   # 10-dic: levanta la nasa con las manos
 		"apisonar": return "martillo" if int(st.get("nivel", 0)) >= 2 else "pala"   # el empedrado se asienta con el martillo (13c)
 		"pelear": return String(st.get("herramienta", "hacha"))
 	return "hacha"
@@ -3006,6 +3044,22 @@ func vetoed(pid: int, target: String) -> bool:
 	return true
 
 ## Los caídos que `p` no tiene que ir a levantar: los de rescues() y los que desde donde está no alcanza (fase 3).
+## Las nasas que alguien ya va a revisar o reparar (10-dic, Traps): obra → quién. Sale de los planes, como los
+## rescates: se suelta solo cuando el plan se termina, falla, se interrumpe o la persona se muere. Sin caché por
+## cuadro: dos pescadores que deciden en el mismo cuadro tienen que ver el plan del primero (solo la piden ellos).
+func _trap_claims() -> Dictionary:
+	var out := {}
+	for q in people.all():
+		for i in range(q.step, q.plan.size()):
+			var st: Dictionary = q.plan[i]
+			if String(st.get("k", "")) == "nasa": out[SaveGame.whole(st, "obra", -1)] = q.id
+	return out
+
+## ¿Trabaja en una choza del pescador? (las nasas de su zona son suyas)
+func _fishes(p: Person) -> bool:
+	var js := job_site(p)
+	return not js.is_empty() and String(Sites.BUILDINGS.get(String(js.get("tipo", "")), {}).get("cosecha", "")) == "pesca"
+
 func _rescues_for(p: Person) -> Dictionary:
 	var base: Dictionary
 	if frame > 0 and _rescues_frame == frame:
@@ -3290,7 +3344,7 @@ func felt_of(p: Person) -> float:
 	var home: Dictionary = where.casa
 	var level_warm := HouseLevels.warmth(Sites.level_of(home)) if shelter == "casa" and not home.is_empty() else 0.0   # la casa que crece (5.23): más paredes, más abrigo
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "secadero", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "secadero", "nasa", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral"]
 	var t := level_warm + Climate.felt(air_c, shelter, _weather, p.traits, active)
 	var now_d := float(Clock.day) + Clock.hour / 24.0
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))   # el abrigo de piel (12e) o la ropa de lino (5.23)
@@ -3832,7 +3886,7 @@ func _unreachable_work(p: Person) -> bool:
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
 			# Los de la segunda línea son los que faltaban (fase 3 de Gemini, 8-dic: se hacían desde la otra orilla)
-			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno", "carbonera", "secadero", "corral", "vigilar", "llenar_tinas", "curtir", "carnear", "huerta", "carretilla", "curar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno", "carbonera", "secadero", "nasa", "corral", "vigilar", "llenar_tinas", "curtir", "carnear", "huerta", "carretilla", "curar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -3843,7 +3897,7 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "vigilar":   # la torre de vigía (revisión de Gemini, 8-dic: subía igual desde lejos)
 						Events.say("No llegan a la escalera %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno", "carbonera", "secadero", "corral"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
+					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno", "carbonera", "secadero", "nasa", "corral"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")

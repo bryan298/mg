@@ -34,7 +34,7 @@ const MIN_PEOPLE: int = 6           ## nunca se va nadie si quedan menos
 ## Los pasos que son trabajo (los que el ánimo bajo hace un poco más lentos). No caminar, esperar, dormir
 ## ni comer: eso no es trabajo.
 const WORK_KINDS := ["trabajar", "construir", "campo", "trillar", "partir", "rastrillar", "salar", "enterrar", "apisonar", "plantar",
-	"taller", "corral", "carbonera", "secadero", "cargar_horno", "curtir", "carnear", "huerta"]   # los oficios de después también (revisión de Gemini, 8-dic)
+	"taller", "corral", "carbonera", "secadero", "nasa", "cargar_horno", "curtir", "carnear", "huerta"]   # los oficios de después también (revisión de Gemini, 8-dic)
 
 ## El ánimo de días que sigue al del momento (puro): `hours` horas después.
 static func smooth(avg: float, now: float, hours: float) -> float:

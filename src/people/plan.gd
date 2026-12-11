@@ -38,7 +38,7 @@ extends RefCounted
 ## `que` es lo que se le cuenta al jugador ("pasea", "come queso"). `mx`/`mz`: hacia dónde
 ## mira mientras lo hace (la pila, el pozo).
 
-const KINDS := ["ir", "esperar", "vigilar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "secadero", "corral", "equipar"]   # "guardar_cama" del Decider es un "reposar"
+const KINDS := ["ir", "esperar", "vigilar", "tomar", "comer", "beber", "dormir", "trabajar", "dejar", "entregar", "construir", "abrigarse", "partir", "guardar", "rastrillar", "despensa", "llenar", "guardar_sal", "salar", "campo", "trillar", "carretilla", "buey", "levantar", "enterrar", "cazar", "cargar_presa", "carnear", "pelear", "refugiarse", "caido", "rescatar", "acostar", "reposar", "curarse", "curar", "huerta", "paciente", "tocar_campana", "llenar_tinas", "curtir", "ponerse", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "secadero", "nasa", "corral", "equipar"]   # "guardar_cama" del Decider es un "reposar"
 const BARROW_S: float = 1.2   ## sacar o dejar la carretilla en su lugar (s de juego)
 const OX_S: float = 3.0       ## ponerle o sacarle el yugo al buey y engancharle la rastra (s de juego)
 
@@ -288,6 +288,10 @@ static func pen(site: int, look_at: Vector3, action: String, seconds: float, wha
 	return {"k": "corral", "obra": site, "accion": action, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
 
 ## La carbonera (7-dic, Charcoal): `action` es "apilar" (la leña que trae), "prender", "vigilar" o "abrir".
+## Revisa una nasa (saca las anguilas) o la repara con lino (10-dic, Traps).
+static func trap(site: int, look_at: Vector3, action: String, seconds: float, what: String) -> Dictionary:
+	return {"k": "nasa", "obra": site, "accion": action, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
+
 ## Cuelga el pescado fresco o descuelga el seco en el secadero (10-dic, Drying).
 static func drying(site: int, look_at: Vector3, action: String, seconds: float, what: String) -> Dictionary:
 	return {"k": "secadero", "obra": site, "accion": action, "s": snappedf(seconds, 0.01), "mx": snappedf(look_at.x, 0.01), "mz": snappedf(look_at.z, 0.01), "que": what}
@@ -365,6 +369,9 @@ static func _sanitize_step(st: Dictionary, face: Vector3, out: Array) -> void:
 		"corral":
 			var pact := SaveGame.text(st, "accion")
 			if pact in ["recoger", "alimentar"]: out.append(pen(SaveGame.whole(st, "obra", -1), face, pact, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "atiende a los animales")))
+		"nasa":   # 10-dic, Traps
+			var tact := SaveGame.text(st, "accion")
+			if tact in ["revisar", "reparar"]: out.append(trap(SaveGame.whole(st, "obra", -1), face, tact, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "revisa la nasa")))
 		"secadero":   # 10-dic, Drying
 			var dact := SaveGame.text(st, "accion")
 			if dact in ["colgar", "descolgar"]: out.append(drying(SaveGame.whole(st, "obra", -1), face, dact, clampf(SaveGame.num(st, "s"), 0.0, 600.0), SaveGame.text(st, "que", "trabaja en el secadero")))

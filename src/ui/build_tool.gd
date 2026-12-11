@@ -11,7 +11,7 @@ extends CanvasLayer
 const OPTIONS := [["deposito", "Depósito (B)", KEY_B], ["choza", "Choza (V)", KEY_V],
 	["lenador", "Cabaña del leñador (L)", KEY_L], ["recolectora", "Choza de la recolectora (G)", KEY_G],
 	["lenera", "Leñera (F)", KEY_F], ["pescador", "Choza del pescador (K)", KEY_K], ["salina", "Salina (N)", KEY_N],
-	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["almacen", "Almacén", KEY_NONE], ["saladero", "Saladero (U)", KEY_U], ["secadero", "Secadero", KEY_NONE], ["ahumadero", "Ahumadero", KEY_NONE], ["carbonera", "Carbonera", KEY_NONE], ["gallinero", "Gallinero", KEY_NONE], ["corral_cabras", "Corral de cabras", KEY_NONE], ["mina_hierro", "Mina de hierro", KEY_NONE], ["horno_metales", "Horno de metales", KEY_NONE], ["arqueria", "Arquería", KEY_NONE], ["empalizada", "Empalizada", KEY_NONE], ["porton", "Portón", KEY_NONE],   # 11e · el ahumadero (7-dic)   # 10c: el barrio lejos se abastece cerca
+	["pozo", "Pozo (Z)", KEY_Z], ["granero", "Granero (O)", KEY_O], ["almacen", "Almacén", KEY_NONE], ["saladero", "Saladero (U)", KEY_U], ["secadero", "Secadero", KEY_NONE], ["nasa", "Nasa", KEY_NONE], ["ahumadero", "Ahumadero", KEY_NONE], ["carbonera", "Carbonera", KEY_NONE], ["gallinero", "Gallinero", KEY_NONE], ["corral_cabras", "Corral de cabras", KEY_NONE], ["mina_hierro", "Mina de hierro", KEY_NONE], ["horno_metales", "Horno de metales", KEY_NONE], ["arqueria", "Arquería", KEY_NONE], ["empalizada", "Empalizada", KEY_NONE], ["porton", "Portón", KEY_NONE],   # 11e · el ahumadero (7-dic)   # 10c: el barrio lejos se abastece cerca
 	["granja", "Granja (J)", KEY_J], ["corral", "Corral (Y)", KEY_Y], ["mercado", "Mercado (M)", KEY_M],
 	["cementerio", "Cementerio (X)", KEY_X], ["fosa", "Fosa común (T)", KEY_T], ["cazador", "Cabaña del cazador (I)", KEY_I], ["curandera", "Choza de la curandera (8)", KEY_8], ["campana", "Campana (9)", KEY_9], ["curtiduria", "Curtiduría (0)", KEY_0],
 	# Los talleres (5.23): sin tecla (no quedan libres)
@@ -210,11 +210,15 @@ func check(pos: Vector3, clearing := false) -> String:
 		var locked := sites.build_locked(tipo)   # el ayuntamiento (8-dic): una segunda torre o el ayuntamiento repetido, aunque la herramienta ya esté prendida
 		if locked != "": return locked
 	var r: float = Sites.BUILDINGS[tipo].radio
-	for k in 9:
-		var a := TAU * k / 8.0
-		var q := pos + (Vector3(cos(a), 0.0, sin(a)) * r if k < 8 else Vector3.ZERO)
-		if terrain.is_water(q.x, q.z) or terrain.layer_at("lake", q.x, q.z) > 0.2: return "hay agua"
-		if terrain.slope_deg(q.x, q.z) > MAX_SLOPE: return "mucha pendiente"
+	if Sites.BUILDINGS[tipo].get("nasa", false):   # la nasa (10-dic): en la orilla misma, con la trampa en el agua; solo el centro en seco
+		if terrain.is_water(pos.x, pos.z): return "hay agua"
+		if terrain.slope_deg(pos.x, pos.z) > MAX_SLOPE: return "mucha pendiente"
+	else:
+		for k in 9:
+			var a := TAU * k / 8.0
+			var q := pos + (Vector3(cos(a), 0.0, sin(a)) * r if k < 8 else Vector3.ZERO)
+			if terrain.is_water(q.x, q.z) or terrain.layer_at("lake", q.x, q.z) > 0.2: return "hay agua"
+			if terrain.slope_deg(q.x, q.z) > MAX_SLOPE: return "mucha pendiente"
 	for b in blocked:
 		var c: Vector3 = b[0]
 		if Vector2(c.x - pos.x, c.z - pos.z).length() < r + float(b[1]) + 0.5: return "pisa " + (String(b[2]) if b.size() > 2 else "el campamento")
@@ -227,6 +231,8 @@ func check(pos: Vector3, clearing := false) -> String:
 		var beast := wildlife.danger_place(pos, r + DANGER_MARGIN)
 		if beast != "": return "es el territorio de los lobos: nadie iría" if beast == "lobo" else "hay un revolcadero de jabalí: nadie iría"
 	var info: Dictionary = Sites.BUILDINGS[tipo]
+	if info.get("nasa", false):   # la nasa (10-dic, Traps): en la orilla de un lago
+		if harvest == null or harvest.lake_spot_near(pos, Traps.SHORE_M) < 0: return "lejos de un lago: la nasa va en la orilla de un lago"
 	if info.has("costa") and harvest:   # la choza del pescador: su zona tiene que tener orilla (sin contar lo que ella misma tapa)
 		var cover := Sites.cover_radius(tipo)
 		var usable := harvest.ids_in(pos, float(info.zona), "pesca", Clock.day).filter(func(id): return Vector2(harvest.nodes[id].pos.x - pos.x, harvest.nodes[id].pos.z - pos.z).length() >= cover)
@@ -392,6 +398,12 @@ static func on_field(list: Array, pos: Vector3, r: float) -> bool:
 ## La salina (11d) se gira sola: la compuerta (atrás, −Z local) hacia el mar más cerca, como en
 ## la referencia; la casilla y el rastrillo quedan del lado de tierra.
 func _face_sea(pos: Vector3) -> void:
+	if Sites.BUILDINGS[tipo].get("nasa", false) and harvest:   # la nasa (10-dic): de frente al lago, con su pila en tierra
+		var i := harvest.lake_spot_near(pos, Traps.SHORE_M)
+		if i >= 0:
+			var d: Vector3 = (harvest.nodes[i].mira as Vector3) - pos
+			if Vector2(d.x, d.z).length() > 0.01: yaw = atan2(d.x, d.z)
+		return
 	if not Sites.BUILDINGS[tipo].get("mar", false): return
 	var to_sea := ShorePlanner.sea_dir(terrain, pos, float(Sites.BUILDINGS[tipo].radio))
 	if to_sea != Vector3.ZERO: yaw = atan2(-to_sea.x, -to_sea.z)

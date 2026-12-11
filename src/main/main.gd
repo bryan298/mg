@@ -1097,6 +1097,7 @@ func _on_jobs_changed(changes: Array) -> void:
 func _cover_fishing() -> void:
 	var cover: Array = []
 	for s in sites.sites:
+		if bool(Sites.BUILDINGS[s.tipo].get("nasa", false)): continue   # la nasa (10-dic): una estaca en el borde; el pescador se para ahí a revisarla
 		if Walls.is_wall(String(s.tipo)): cover.append_array(Sites.blockers_of(s, 0.6, "").map(func(c): return [c[0], c[1]]))   # la empalizada (7-dic): a lo largo
 		else: cover.append([s.pos, Sites.cover_radius(s.tipo, s)])
 	harvest.cover_with(cover)

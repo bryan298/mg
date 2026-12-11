@@ -168,6 +168,11 @@ const BUILDINGS := {
 	"secadero": {"nombre": "secadero", "fem": false, "pide": {"madera": 4}, "trabajo": 40.0, "radio": 2.4, "constructores": 2,
 		"puestos": 1, "oficio": ["secador", "secadora"], "oficios": "secadores", "secadero": true, "mesa": Vector3(0.0, 0.0, 1.4),
 		"pilas": [["pescado_seco", Vector3(2.6, 0.0, -0.3)]], "solido": [3.4, 2.4], "modelo": "puesto_pescado", "armazon": "armazon_puesto"},
+	## La nasa de anguilas (10-dic, la tercera de las fuentes nuevas: docs/FUENTES_COMIDA.md; Traps): una obra menor en la
+	## orilla de un lago, sin puesto: la revisa el pescador cuya zona la cubre. Lo que saca va a su pila. El modelo es de
+	## muestra (la estaca del cementerio) hasta el lote 12 de Gemini (nasa.glb: Sumergida, Levantada, Rota). PROPUESTOS.
+	"nasa": {"nombre": "nasa", "fem": true, "pide": {"madera": 2, "lino": 1}, "trabajo": 15.0, "radio": 1.0, "constructores": 1,
+		"nasa": true, "pilas": [["anguila", Vector3(0.0, 0.0, -1.6)]], "modelo": "estaca_cementerio"},
 	## El ahumadero (7-dic; docs/ALDEANOS.md 5.45; referencia docs/referencias/ahumadero/ahumadero_1.jpg; el modelo,
 	## tools/blender/salmar_ahumadero.py): un cobertizo abierto, no una casa (decisión del usuario). Como el de Farthest
 	## Frontier, ahuma carne y pescado fresco con leña (dos recetas: `recetas`, Crafts.recipes); lo ahumado dura como el
@@ -1129,6 +1134,32 @@ func dry_racks(hours: float, air_c: float, rain: float, gale: float) -> int:
 		lost += Drying.tick(s, hours, air_c, rain, gale)
 		if Drying.stage(s) != before or floori(float(s.get("dano", 0.0)) * 4.0) != dmg: changed.emit(int(s.id))
 	return lost
+
+## Las nasas (10-dic, Traps): pasan `hours` horas en la estación `season` con esta lluvia; `now`, la hora de juego al
+## final. Devuelve las anguilas que se pudrieron adentro (nunca fueron comida: no se cuentan como podridas de las pilas).
+func tend_traps(hours: float, season: int, rain: float, now: float) -> int:
+	if hours <= 0.0: return 0
+	var lost := 0
+	for s in sites:
+		if String(s.estado) != "lista" or not bool(BUILDINGS[s.tipo].get("nasa", false)): continue
+		var before := [Traps.inside(s), Traps.broken(s)]
+		lost += Traps.tick(s, hours, season, rain, now)
+		if [Traps.inside(s), Traps.broken(s)] != before: changed.emit(int(s.id))
+	return lost
+
+## Las chozas del pescador terminadas cuya zona cubre la nasa (10-dic, Traps): las que la revisan.
+func trap_huts(nasa: Dictionary) -> Array:
+	var out: Array = []
+	for s in sites:
+		var info: Dictionary = BUILDINGS[s.tipo]
+		if String(s.estado) != "lista" or String(info.get("cosecha", "")) != "pesca": continue
+		var c := zone_center(s)
+		if Vector2(c.x - float(nasa.pos.x), c.z - float(nasa.pos.z)).length() <= float(info.zona): out.append(int(s.id))
+	return out
+
+## ¿La cubre la zona de alguna choza del pescador terminada? Si no, nadie la revisa.
+func trap_tended(nasa: Dictionary) -> bool:
+	return not trap_huts(nasa).is_empty()
 
 func evaporate(hours: float, rate_of: Callable, wash: float = 0.0) -> void:
 	if hours <= 0.0: return
@@ -2383,6 +2414,7 @@ func save_state() -> Dictionary:
 		"cambia_a": String(s.get("cambia_a", "")), "cambia_dia": int(s.get("cambia_dia", -1)), "ocioso": int(s.get("ocioso", 0)), "no_cambia_hasta": int(s.get("no_cambia_hasta", -1)),
 		"receta": String(s.get("receta", "")),
 		"colgado": int(s.get("colgado", 0)), "secado": snappedf(float(s.get("secado", 0.0)), 0.001), "dano": snappedf(float(s.get("dano", 0.0)), 0.001),   # el secadero (10-dic)
+		"atrapado": snappedf(float(s.get("atrapado", 0.0)), 0.001), "desde": snappedf(float(s.get("desde", -1.0)), 0.01), "uso": int(s.get("uso", 0)), "podridas": int(s.get("podridas", 0)),   # la nasa (10-dic)
 		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
 
 func load_state(d: Dictionary) -> void:
@@ -2469,6 +2501,11 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["producto"] = clampf(SaveGame.num(sd, "producto", 0.0), 0.0, float(int(sp.lote) * Livestock.PRODUCT_CAP))
 			sites[sites.size() - 1]["comedero"] = maxf(SaveGame.num(sd, "comedero", 0.0), 0.0)
 			sites[sites.size() - 1]["hambre"] = clampf(SaveGame.num(sd, "hambre", 0.0), 0.0, Livestock.STARVE_DAYS)
+		if bool(BUILDINGS[tipo].get("nasa", false)):   # la nasa (10-dic, Traps): lo de adentro, desde cuándo, cuánto se gastó
+			if SaveGame.num(sd, "atrapado", 0.0) > 0.0: sites[sites.size() - 1]["atrapado"] = clampf(SaveGame.num(sd, "atrapado", 0.0), 0.0, 999.0)
+			if SaveGame.num(sd, "desde", -1.0) >= 0.0: sites[sites.size() - 1]["desde"] = SaveGame.num(sd, "desde", -1.0)
+			if SaveGame.whole(sd, "uso", 0) > 0: sites[sites.size() - 1]["uso"] = clampi(SaveGame.whole(sd, "uso", 0), 0, Traps.LIFE)
+			if SaveGame.whole(sd, "podridas", 0) > 0: sites[sites.size() - 1]["podridas"] = clampi(SaveGame.whole(sd, "podridas", 0), 0, 99999)
 		if bool(BUILDINGS[tipo].get("secadero", false)):   # el secadero (10-dic, Drying): lo colgado, cuánto se secó y cuánto se arruinó
 			sites[sites.size() - 1]["colgado"] = clampi(SaveGame.whole(sd, "colgado", 0), 0, Drying.LOAD)
 			if SaveGame.num(sd, "secado", 0.0) > 0.0: sites[sites.size() - 1]["secado"] = clampf(SaveGame.num(sd, "secado", 0.0), 0.0, 1.0)

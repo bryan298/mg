@@ -23,7 +23,7 @@ const LEVELS := {
 		"desbloquea": ["cazador", "granja", "granero", "almacen", "aserradero", "cantera", "barrero", "curandera", "cementerio", "campana", "torre_vigia", "arqueria"]},
 	2: {"nombre": "salón del pueblo", "modelo": "ayuntamiento_2", "pide": {"tablones": 6, "piedra": 4, "madera": 4}, "trabajo": 100.0,
 		"requisitos": [["casas_con_gente", 5], ["pozo", 1], ["comidas", 2]], "torres": 2, "casa": 1,
-		"desbloquea": ["carbonera", "salina", "saladero", "secadero", "molino", "panaderia", "gallinero", "corral_cabras", "corral", "mercado", "empalizada", "porton"]},
+		"desbloquea": ["carbonera", "salina", "saladero", "secadero", "nasa", "molino", "panaderia", "gallinero", "corral_cabras", "corral", "mercado", "empalizada", "porton"]},
 	3: {"nombre": "ayuntamiento", "modelo": "ayuntamiento_3", "pide": {"tablones": 8, "piedra": 8}, "trabajo": 120.0,
 		"requisitos": [["casas_con_gente", 8], ["comidas", 3], ["hierbas", 1]], "torres": 3, "casa": 2,
 		"desbloquea": ["horno_tejas", "tejedor", "sastre", "zapatero", "curtiduria", "ahumadero"]},
