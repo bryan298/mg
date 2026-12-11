@@ -224,7 +224,8 @@ func _process(_d: float) -> bool:
 			_check("la ficha dice el nivel por su nombre", card._name.text == "CASA COMUNAL", card._name.text)
 			_check("las estrellas, las torres y lo que pide el que sigue", card._town_extra.visible and card._town_stars.level == 1 and card._town_towers.text == "Torres de vigía: 1 de 1" and card._grow_title.text == "PARA SER SALÓN DEL PUEBLO", "%s · %s" % [card._town_towers.text, card._grow_title.text])
 			_check("lo que falta, con su ✗ (recién empieza la aldea)", "✗" in card._grow_lines.text and card._grow_btn.disabled, card._grow_lines.text.replace("\n", " | "))
-			_check("los retratos de lo que desbloquea", card._town_unlocks.get_child_count() == 11, str(card._town_unlocks.get_child_count()))
+			var next_unlocks: int = (load("res://src/work/town_hall.gd").LEVELS[2].desbloquea as Array).size()   # de los datos: el 10-dic se sumaron el secadero y la nasa
+			_check("los retratos de lo que desbloquea", card._town_unlocks.get_child_count() == next_unlocks, "%d de %d" % [card._town_unlocks.get_child_count(), next_unlocks])
 			_shot("torre_04_ficha_ayuntamiento.png")
 			m.site_card.close()
 			var hs = m.sites.get_site(hall_id)

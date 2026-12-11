@@ -103,7 +103,7 @@ func _process(_d: float) -> bool:
 			# El botón: cierra el panel y prende la herramienta
 			var btn: Button = m.site_card._farm_box.find_child("TrazarCampo", true, false)
 			btn.pressed.emit()
-			_check("el botón prende la herramienta de trazar", m.field_tool.active and not m.site_card._panel.visible)
+			_check("el botón prende la herramienta de trazar", m.field_tool.active and m.site_card.selected == -1)   # cerrada: la ficha se esfuma 0,1 s (10-dic), el estado cambia en el acto
 			_check("y la ayuda pide la primera esquina del frente", "primera esquina del frente" in m.field_tool._hint.text, m.field_tool._hint.text)
 			quad = _quad_spot(q_of_farm())
 			_check("hay lugar para un campo torcido", not quad.is_empty())

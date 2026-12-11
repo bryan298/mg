@@ -5051,6 +5051,31 @@ La primera de las cinco fuentes de comida nuevas (`docs/FUENTES_COMIDA.md`), pro
 - **El secadero, de paso (el consejo):** una tanda a medio colgar no se arruinaba nunca y guardaba pescado fresco gratis
   todo el verano; ahora se arruina con lluvia o calor como la llena.
 
+## Las fichas: la auditoría y el diseño nuevo (10 de diciembre, a la noche)
+
+- **La auditoría** (el usuario con las capturas de las 33 fichas, `tools/sondas/sonda_fichas.gd`):
+  - la barra de "parar en / volver bajo" seguía al tope y la marca quedaba siempre en el mismo lugar: parecía que no se
+    actualizaba (`SiteCard.limit_span`, escala fija);
+  - lo que hay cuenta lo que se lleva en la mano, como la regla que lo para;
+  - "En su pila" dice el tope del 9-dic: "0 de 24" (`Decider.capped_outputs`; la carbonera ahora avisa llena);
+  - las fichas altas se metían debajo de la barra de arriba: el cuerpo va en un scroll.
+- **El diseño nuevo** (el usuario eligió el A de Gemini con lo de B, mirando cómo ordena Manor Lords, no su arte):
+  - la escena pintada del edificio arriba, en estilo de manuscrito con nuestros aldeanos de bloques;
+  - los aldeanos y la pila "N/24" siempre a la vista;
+  - pestañas General, Trabajadores (quién y qué está haciendo, y "Automático") y Avanzado (el límite, la meta de leña,
+    replantar, el jabalí);
+  - las piezas del kit de Gemini: la viga, el pergamino con esquinas, el − y el + de madera, las caras redondas, la
+    cinta de sección, la barra y el sello de demoler.
+- **De dónde salen las piezas:** las hojas de Gemini en `docs/referencias/ficha_edificio/` (prompts en
+  `docs/referencias/prompt_banners_fichas.md`, `prompt_ui_fichas.md` y `prompt_ficha_edificio.md`), recortadas por
+  `tools/ui/recortar_fichas.gd` (saca el magenta y achica cada pieza a su tamaño en la ficha) en `assets/ui/ficha/`.
+  `CardSkin` las da como estilos; si falta una, la ficha usa la de antes. Al llegar una hoja corregida se vuelve a
+  correr el recorte. Se abre creciendo desde su esquina y se cierra esfumándose (0,16 y 0,1 s, en tiempo de verdad:
+  en pausa la velocidad es 0 y con el tiempo del juego quedaba invisible). La viga se arma sin los nudos tallados del
+  medio (el título quedaba encima). El revisor encontró que las barras de la pila quedaban en 0 al pasar con ◀ ▶ de un
+  edificio a otro (Godot renombraba las filas nuevas mientras las viejas esperaban borrarse): arreglado. Falta la tanda 5 de escenas (depósito, almacén, granero, corral, arquería, torre de vigía) y las
+  demás tandas con las cabezas cuadradas.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

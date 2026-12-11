@@ -17,6 +17,9 @@ var selected: int = -1
 var _panel: Control = null
 var _name: Label = null
 var _status_line: Label = null   ## el cartel del edificio en palabras (10-dic, SiteStatus.words)
+var _body_scroll: ScrollContainer = null   ## el cuerpo de la ficha, que se desliza si no entra (10-dic)
+var _body: PanelContainer = null
+const PANEL_TOP: float = 96.0   ## hasta dónde sube la ficha: debajo de la barra del día y la hora
 var status_of: Callable = Callable()   ## id → estado del cartel (main: lo que se ve en SitesView)
 var _state: Label = null
 var _store: Label = null            ## el granero y el pozo (10c): qué viene o por qué no, a quién le sirve
@@ -149,10 +152,13 @@ func select(id: int) -> void:
 	if sites.get_site(id).is_empty():
 		close()
 		return
+	if id != selected and not _pages.is_empty(): _set_tab(0)   # otro edificio: arranca en General (10-dic)
 	selected = id
 	_grow_cancel_armed = 0.0   # el "¿Seguro?" era de la casa de antes (el revisor)
 	_demolish_armed = false
+	var was_hidden := not _panel.visible or (_anim != null and _anim.is_running())
 	_panel.visible = true
+	if was_hidden: _animate(true)
 	_ring.visible = true
 	opened.emit()
 	_refresh()
@@ -194,7 +200,7 @@ func close() -> void:
 	_grow_cancel_armed = 0.0
 	_demolish_armed = false
 	selected = -1
-	if _panel: _panel.visible = false
+	if _panel and _panel.visible: _animate(false)
 	if _ring: _ring.visible = false
 	if _lines: _lines.visible = false
 	if _zone: _zone.hide_ring()
@@ -253,10 +259,22 @@ func _ground(at: Vector2) -> Vector3:
 func _process(delta: float) -> void:
 	if selected < 0: return
 	_draw_worker_lines()   # cada cuadro: la gente camina
+	_fit_body()
 	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
 	_tick = 0.25
 	_refresh()
+
+## El alto del cuerpo (10-dic): todo lo que pide, pero sin pasar de PANEL_TOP; lo demás se desliza.
+func _fit_body() -> void:
+	if _body_scroll == null or _body == null or _panel == null: return
+	var head_h := 0.0
+	for c in _panel.get_children():
+		if c != _body_scroll and (c as Control).visible: head_h += (c as Control).get_combined_minimum_size().y
+	var room := get_viewport().get_visible_rect().size.y - PANEL_TOP - 16.0 - head_h
+	var want := _body.get_combined_minimum_size().y
+	var h := minf(want, maxf(room, 120.0))
+	if not is_equal_approx(_body_scroll.custom_minimum_size.y, h): _body_scroll.custom_minimum_size = Vector2(0.0, h)
 
 func _refresh() -> void:
 	var s := sites.get_site(selected)
@@ -270,8 +288,13 @@ func _refresh() -> void:
 	_status_line.text = "⚠ " + st_words if st_words != "" else ""
 	_status_line.visible = st_words != ""
 	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else (TownHall.title(Sites.level_of(s)) if String(s.tipo) == TownHall.TIPO and done else String(info.nombre))).to_upper()   # la casa y el ayuntamiento, por su nivel
+	_name.add_theme_font_size_override("font_size", 22 if _name.text.length() <= 14 else (19 if _name.text.length() <= 20 else 16))   # que no pise los adornos de la viga (10-dic)
 	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) in ["choza", TownHall.TIPO] else String(Toolbar.ICON_STAND_IN.get(String(s.tipo), s.tipo)))   # la casa y el ayuntamiento, el de su nivel
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
+	var scene := CardSkin.scene(String(s.tipo)) if done else null   # la escena pintada (10-dic, el diseño A): arriba, en lugar del medallón; en obra, el medallón y lo que falta
+	_banner.texture = scene
+	_banner.visible = scene != null
+	_portrait.visible = scene == null
 	var items: Array = []
 	var lines: PackedStringArray = []
 	var pide := Sites.pide_of(s)   # el cementerio: lo que pide depende de su tamaño (11.5·4b)
@@ -390,7 +413,8 @@ func _build(world: Node3D) -> void:
 	holder.add_to_group(Notices.BELOW)   # los avisos no bajan hasta acá (el título y la cruz a la vista)
 	add_child(holder)
 	var head := PanelContainer.new()
-	head.add_theme_stylebox_override("panel", UIStyle.beam())
+	var head_sb: StyleBox = CardSkin.header()   # la viga de Gemini (10-dic); si no está, la de antes
+	head.add_theme_stylebox_override("panel", head_sb if head_sb else UIStyle.beam())
 	head.z_index = 1
 	holder.add_child(head)
 	var hrow := HBoxContainer.new()
@@ -408,11 +432,43 @@ func _build(world: Node3D) -> void:
 	x.pressed.connect(close)
 	hrow.add_child(x)
 	var body := PanelContainer.new()
-	body.add_theme_stylebox_override("panel", UIStyle.parchment(0.0))
-	holder.add_child(body)
+	var body_sb: StyleBox = CardSkin.parchment()   # el pergamino de Gemini con sus cuatro esquinas (10-dic)
+	body.add_theme_stylebox_override("panel", body_sb if body_sb else UIStyle.parchment(0.0))
+	if body_sb: body.draw.connect(func(): _draw_corners(body))
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	# El cuerpo, en un scroll (10-dic, la auditoría de las fichas): las fichas altas (el ahumadero, el almacén, el
+	# granero) crecían para arriba hasta meterse debajo de la barra del día y tapaban el título. Ahora llegan hasta
+	# PANEL_TOP y lo demás se desliza con la rueda (_fit_body).
+	_body_scroll = ScrollContainer.new()
+	_body_scroll.name = "CuerpoFicha"
+	_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body_scroll.add_child(body)
+	_body = body
+	body.mouse_filter = Control.MOUSE_FILTER_PASS   # la rueda sobre el pergamino llega al scroll (el revisor)
+	var vbar := _body_scroll.get_v_scroll_bar()   # la barra del scroll, de madera (la gris de Godot no casaba con el pergamino)
+	var track_sb := StyleBoxFlat.new()
+	track_sb.bg_color = Color(0.30, 0.22, 0.14, 0.35)
+	track_sb.set_corner_radius_all(3)
+	track_sb.content_margin_left = 3
+	track_sb.content_margin_right = 3
+	vbar.add_theme_stylebox_override("scroll", track_sb)
+	for st in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var g := StyleBoxFlat.new()
+		g.bg_color = Color(0.45, 0.31, 0.17) if st == "grabber" else Color(0.62, 0.44, 0.22)
+		g.set_corner_radius_all(3)
+		vbar.add_theme_stylebox_override(st, g)
+	holder.add_child(_body_scroll)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	body.add_child(box)
+	_banner = TextureRect.new()   # la escena pintada del edificio (10-dic, el diseño A; CardSkin.scene)
+	_banner.name = "Escena"
+	_banner.custom_minimum_size = Vector2(0, 112)
+	_banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.visible = false
+	box.add_child(_banner)
 	_status_line = Label.new()   # el porqué del cartel sobre el edificio (el revisor: el ícono solo no decía nada)
 	_status_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_line.add_theme_color_override("font_color", UIStyle.INK_RED)
@@ -570,6 +626,7 @@ func _build(world: Node3D) -> void:
 	_demolish.name = "Demoler"
 	_demolish.toggle_mode = false
 	_demolish.custom_minimum_size = Vector2(44, 44)
+	CardSkin.dress_button(_demolish, "sello_demoler")   # el sello de cera con el martillo y el hacha (10-dic)
 	_demolish.pressed.connect(func():
 		_demolish_armed = not _demolish_armed
 		_refresh())
@@ -877,7 +934,9 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				_zone_text.text = "Un vigía con arco y flechas le tira a los lobos y jabalíes que se acerquen (hasta %d m)." % int(info.get("alcance", 30.0))
 			else:
 				var g: Person = guards[0]
-				_zone_text.text = "El vigía: " + Watchtower.watch_text(Archery.armed(g), wildlife != null and Watchtower.target(s, wildlife) >= 0)
+				_zone_text.text = "El vigía: " + Watchtower.watch_text(Archery.armed(g), wildlife != null and Watchtower.target(s, wildlife) >= 0) + "."
+		elif info.get("cura", false):   # la curandera (10-dic, la auditoría de las fichas: era la única que no decía qué hace)
+			_zone_text.text = "Cura a los heridos y enfermos en su mesa o en sus %d camas, y junta hierbas de su huerta de la primavera al otoño." % int(info.get("camas_cura", 0))
 		else: _zone_text.text = ""
 		if Livestock.is_pen(String(s.tipo)):   # los corrales (7-dic): cuántos animales, lo que dan y el comedero; la quesería, abajo
 			var pen := Livestock.state_text(s, GameClock.season_of(Clock.day)) if String(s.estado) == "lista" else "Viene con %d %ss." % [Livestock.initial_flock(String(s.tipo)), String(Livestock.info(String(s.tipo)).especie)]
@@ -933,16 +992,22 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	if stocks:
 		var air: float = air_now.call() if air_now.is_valid() else 15.0
 		var wet: float = wet_now.call() if wet_now.is_valid() else 0.0
+		var capped := Decider.capped_outputs(s) if done else []   # lo que para al llenarse su pila (el tope por puesto, 9-dic)
 		for i in stocks.piles.size():
 			var pile: Dictionary = stocks.piles[i]
 			if int(pile.get("obra", -1)) == int(s.id):
-				parts.append(Stocks.count_words(pile.tipo, int(pile.n)))
+				parts.append(pile_words(String(pile.tipo), int(pile.n), String(pile.tipo) in capped))
 				rotting += stocks.rot_rate(i, air, wet)
 	_pile_text.text = "En su pila: " + (", ".join(parts) if not parts.is_empty() else "nada") + rot_note(rotting) + store_pickup_note(s)
 	_pile_text.add_theme_color_override("font_color", UIStyle.INK_RED if rotting >= 3.0 else UIStyle.INK_SOFT)
 	_pile_text.visible = not bool(info.get("corral", false)) and not bool(info.get("mercado", false)) and not bool(info.get("vigia", false)) and not Storage.is_store(s)   # el corral y el puesto no tienen pila (lo suyo es arrastrar o repartir); el almacén y el granero lo dicen en su grilla
 	_rot_icon.visible = rotting >= 1.0
 	_refresh_made(s)
+	_refresh_piles(s, done)
+	_refresh_crew(s)
+	var adv: bool = _goal_row.visible or _limit_box.visible or _boar_btn.visible or _replant_btn.visible   # Avanzado, solo si tiene algo
+	(_tab_btns[2] as Control).visible = adv
+	if not adv and _tab == 2: _set_tab(0)
 
 ## El granero y el pozo terminados (10c): lo que guarda y lo que viene; a quién le da agua.
 func _refresh_store(s: Dictionary, info: Dictionary, done: bool) -> void:
@@ -1384,11 +1449,19 @@ func _face(p: Person, wanted: bool, tipo: String, tip: String = "") -> Control:
 	sb.bg_color = Color(0.29, 0.21, 0.14) if p else Color(0.22, 0.16, 0.11)
 	sb.set_border_width_all(3)
 	sb.border_color = Color(0.72, 0.53, 0.25) if (p or wanted) else Color(0.45, 0.36, 0.24)
-	sb.set_corner_radius_all(4)
-	sb.set_content_margin_all(2)
+	sb.set_corner_radius_all(23 if CardSkin.tex("aldeano") else 4)   # redondas, como los aldeanos del kit de Gemini (10-dic)
+	sb.set_content_margin_all(3 if CardSkin.tex("aldeano") else 2)   # que la cara no tape el aro en las diagonales (el revisor)
+	frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER   # redonda aunque la fila sea más alta (los bueyes)
+	frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	frame.add_theme_stylebox_override("panel", sb)
+	if CardSkin.tex("aldeano"): frame.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 	var tex: Texture2D = null
 	if portraits: tex = portraits.get_for(p) if p else portraits.silhouette()
+	if p == null and CardSkin.tex("aldeano_pedido"):   # el puesto libre: la silueta del kit, sin el marco de la cara
+		frame.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		frame.clip_children = CanvasItem.CLIP_CHILDREN_DISABLED
+		tex = CardSkin.tex("aldeano_pedido" if wanted else "aldeano_apagado")
+		if tex == null: tex = CardSkin.tex("aldeano_pedido")
 	var tr := TextureRect.new()
 	tr.texture = tex
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1565,7 +1638,7 @@ func _build_work(box: VBoxContainer) -> void:
 	_work.add_theme_constant_override("separation", 5)
 	_work.visible = false
 	box.add_child(_work)
-	_work.add_child(_label("TRABAJAN", 13, UIStyle.INK_SOFT))
+	_work.add_child(_section("TRABAJAN"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1588,6 +1661,10 @@ func _build_work(box: VBoxContainer) -> void:
 		if int(cur.get("cupo", 0)) >= top_n: return
 		sites.set_cupo(selected, int(cur.get("cupo", 0)) + 1))
 	row.add_child(_plus)
+	_piles_box = VBoxContainer.new()   # su pila con su tope, siempre a la vista (10-dic, lo de B: "12/24")
+	_piles_box.name = "Pilas"
+	_piles_box.add_theme_constant_override("separation", 2)
+	_work.add_child(_piles_box)
 	var arow := HBoxContainer.new()
 	_work.add_child(arow)
 	arow.add_child(_label("AUTOMÁTICO", 13, UIStyle.INK))
@@ -1694,6 +1771,167 @@ func _build_work(box: VBoxContainer) -> void:
 	_made_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_made_text.custom_minimum_size = Vector2(290, 0)
 	_work.add_child(_made_text)
+	# Las pestañas (10-dic, el diseño A con lo de B que eligió el usuario; docs/referencias/ficha_edificio/disenos_1.jpg):
+	# los aldeanos y la pila quedan a la vista; lo demás, en General, Trabajadores y Avanzado. Se mueven los mismos nodos
+	# (sus nombres siguen: las sondas y las pruebas los encuentran igual).
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.name = "Pestanas"
+	_tab_bar.add_theme_constant_override("separation", 2)
+	_work.add_child(_tab_bar)
+	_work.move_child(_tab_bar, _piles_box.get_index() + 1)
+	for i in TAB_TITLES.size():
+		var b := Button.new()
+		b.name = "Pestana_%d" % i
+		b.text = String(TAB_TITLES[i])
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 13)
+		for st in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]: b.add_theme_color_override(st, UIStyle.INK)
+		b.pressed.connect(func(): _set_tab(i))
+		_tab_bar.add_child(b)
+		_tab_btns.append(b)
+		var page := VBoxContainer.new()
+		page.name = "Pagina_%d" % i
+		page.add_theme_constant_override("separation", 5)
+		_work.add_child(page)
+		_pages.append(page)
+	for n in [_zone_text, prow, _recipe_row, zrow, _made_text]: _move(n, _pages[0])
+	_crew_text = _label("", 13, UIStyle.INK_SOFT)
+	_crew_text.name = "Cuadrilla"
+	_crew_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_crew_text.custom_minimum_size = Vector2(290, 0)
+	_pages[1].add_child(_crew_text)
+	_move(arow, _pages[1])
+	for n in [_goal_row, _limit_box, _boar_btn, _replant_btn]: _move(n, _pages[2])
+	_set_tab(0)
+
+const TAB_TITLES := ["General", "Trabajadores", "Avanzado"]
+var _banner: TextureRect = null
+var _piles_box: VBoxContainer = null
+var _piles_sig := ""
+var _tab_bar: HBoxContainer = null
+var _tab_btns: Array = []
+var _pages: Array = []
+var _tab := 0
+var _crew_text: Label = null
+
+## Se abre y se cierra con una animación corta (10-dic, el usuario): crece desde su esquina de abajo y aparece; al
+## cerrar, se achica un poco y se esfuma. El estado (selected) cambia en el acto: solo el dibujo espera.
+var _anim: Tween = null
+const OPEN_S: float = 0.16
+const CLOSE_S: float = 0.10
+func _animate(opening: bool) -> void:
+	if _anim: _anim.kill()
+	_panel.pivot_offset = Vector2(0.0, _panel.size.y)
+	if opening:
+		_panel.modulate.a = 0.0
+		_panel.scale = Vector2(0.96, 0.96)
+	_anim = create_tween().set_ignore_time_scale(true).set_parallel(true).set_trans(Tween.TRANS_QUAD)   # tiempo de verdad: en pausa la velocidad es 0 y la ficha quedaba invisible (la sonda de las fichas).set_ease(Tween.EASE_OUT if opening else Tween.EASE_IN)
+	_anim.tween_property(_panel, "modulate:a", 1.0 if opening else 0.0, OPEN_S if opening else CLOSE_S)
+	_anim.tween_property(_panel, "scale", Vector2.ONE if opening else Vector2(0.97, 0.97), OPEN_S if opening else CLOSE_S)
+	if not opening:
+		_anim.chain().tween_callback(func():
+			if selected < 0: _panel.visible = false
+			_panel.modulate.a = 1.0
+			_panel.scale = Vector2.ONE)
+
+func _move(n: Node, to: Node) -> void:
+	n.get_parent().remove_child(n)
+	to.add_child(n)
+
+## Abre una pestaña (10-dic): su página a la vista y su botón con la pieza "elegida" del kit.
+func _set_tab(i: int) -> void:
+	if moving_zone and i != _tab: set_moving(false)   # el botón queda en General: el modo no sigue escondido (el revisor)
+	_tab = i
+	for k in _pages.size():
+		(_pages[k] as Control).visible = k == i
+		var b: Button = _tab_btns[k]
+		var on := CardSkin.tab(k == i)
+		if on:
+			for st in ["normal", "hover", "pressed", "hover_pressed"]: b.add_theme_stylebox_override(st, on)
+			b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+		else:
+			UIStyle.style_button(b)
+			b.add_theme_color_override("font_color", UIStyle.GOLD if k != i else UIStyle.INK)
+
+## Quién trabaja y qué está haciendo (10-dic, la pestaña Trabajadores, como la de Manor Lords).
+func _refresh_crew(s: Dictionary) -> void:
+	var lines: PackedStringArray = []
+	for p in (Jobs.workers_of(people.all(), int(s.id)) if people else []):
+		var what := String((p as Person).current_step().get("que", ""))
+		lines.append("%s: %s" % [p.name, what if what != "" else "descansa"])
+	_crew_text.text = "\n".join(lines) if not lines.is_empty() else "Nadie trabaja acá todavía: subí el cupo con +."
+
+## La pila de lo que hace, con su tope, siempre a la vista (10-dic, lo de B): una barra por producto que para al llenarse.
+func _refresh_piles(s: Dictionary, done: bool) -> void:
+	var kinds: Array = Decider.capped_outputs(s) if done and stocks else []
+	var sig := "%d|%s" % [int(s.get("id", -1)), ",".join(kinds)]
+	if sig != _piles_sig:
+		_piles_sig = sig
+		for c in _piles_box.get_children():   # afuera ya: si no, las nuevas con el mismo nombre se renombran (el revisor)
+			_piles_box.remove_child(c)
+			c.queue_free()
+		for kind in kinds:
+			var r := HBoxContainer.new()
+			r.name = "Pila_" + String(kind)
+			r.set_meta("kind", String(kind))
+			r.add_theme_constant_override("separation", 6)
+			var ic_tex := CardSkin.icon(String(kind))
+			var ic: Control
+			if ic_tex:
+				var tr := TextureRect.new()
+				tr.texture = ic_tex
+				tr.custom_minimum_size = Vector2(34, 28)   # los alargados (el pescado, la anguila) salían finitos en 26 × 26
+				tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				ic = tr
+			else: ic = UIStyle.resource_icon(String(Toolbar.ITEM_ICON.get(String(kind), kind)), 26)
+			ic.tooltip_text = UIStyle.first_upper(String(Stocks.catalog(String(kind)).get("nombre", kind)))
+			ic.mouse_filter = Control.MOUSE_FILTER_PASS
+			r.add_child(ic)
+			var bar := PileBar.new()
+			bar.name = "Barra"
+			bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			bar.custom_minimum_size = Vector2(0, 26)
+			bar.tooltip_text = "Su pila: al llenarse (%d) dejan de trabajar hasta que los despenseros o los almaceneros se la lleven." % Crafts.FULL
+			r.add_child(bar)
+			var l := _label("", 14, UIStyle.INK)
+			l.name = "Cuenta"
+			l.custom_minimum_size = Vector2(52, 0)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			r.add_child(l)
+			_piles_box.add_child(r)
+	_piles_box.visible = not kinds.is_empty()
+	for r in _piles_box.get_children():
+		var kind := String(r.get_meta("kind", ""))
+		var n := 0
+		for pl in stocks.piles:
+			if int(pl.get("obra", -1)) == int(s.id) and String(pl.tipo) == kind: n += int(pl.n)
+		(r.get_node("Barra") as PileBar).show_value(n, Crafts.FULL)
+		(r.get_node("Cuenta") as Label).text = "%d/%d" % [n, Crafts.FULL]
+
+## La barra de la pila (puro de dibujo): la vaina de madera y el relleno ocre del kit; en rojo, llena.
+class PileBar extends Control:
+	var n := 0
+	var cap := 24
+	func show_value(p_n: int, p_cap: int) -> void:
+		if p_n == n and p_cap == cap: return
+		n = p_n
+		cap = p_cap
+		queue_redraw()
+	func _draw() -> void:
+		var w := size.x
+		var y0 := size.y * 0.5 - 7.0
+		var track := CardSkin.box("barra", [12, 6, 12, 6], [0, 0, 0, 0])
+		var ochre := CardSkin.tex("barra_relleno")
+		var fill := clampf(float(n) / float(maxi(cap, 1)), 0.0, 1.0) * (w - 8.0)
+		var col := Color(0.95, 0.55, 0.45) if n >= cap else Color.WHITE
+		if track and ochre:
+			draw_style_box(track, Rect2(0, y0 - 2, w, 18))
+			if fill > 1.0: draw_texture_rect(ochre, Rect2(4, y0 + 2, fill, 10), false, col)
+		else:
+			draw_rect(Rect2(0, y0, w, 14), Color(0.22, 0.15, 0.09))
+			draw_rect(Rect2(1, y0 + 1, fill, 12), Color(0.80, 0.64, 0.40) * col)
 
 # ── Qué hace un taller de dos o más recetas (10-dic, decisión del usuario) ──
 ## Un botón por receta (lo que sale) más "Automático" (la que más se pudre o más falta, como hasta el 10-dic).
@@ -1707,7 +1945,9 @@ func _refresh_recipe(s: Dictionary, done: bool) -> void:
 	var sig := "%d|%s" % [int(s.id), want]
 	if sig == _recipe_sig: return
 	_recipe_sig = sig
-	for c in _recipe_row.get_children(): c.queue_free()
+	for c in _recipe_row.get_children():   # afuera ya, para que los nuevos conserven su nombre (el revisor)
+		_recipe_row.remove_child(c)
+		c.queue_free()
 	_recipe_row.add_child(_label("HACE", 13, UIStyle.INK))
 	for k in [""] + opts:
 		var kind := String(k)
@@ -1810,7 +2050,11 @@ func _refresh_limits(s: Dictionary) -> void:
 	_limit_box.visible = Limits.has_limit(tipo) and String(s.get("estado", "")) == "lista"
 	if not _limit_box.visible: return
 	var lim := Limits.of(s)
-	var have := sites.product_total(Limits.product_of(tipo), stocks) if stocks else 0.0
+	var kind := Limits.product_of(tipo)
+	var hands := 0   # lo que llevan en la mano también cuenta, como en la regla que lo para (Sites.check_limits)
+	if people:
+		for p in people.all(): if p.carry == kind: hands += p.carry_n
+	var have := sites.product_total(kind, stocks, {kind: hands}) if stocks else 0.0
 	_limit_top.text = str(int(lim.tope))
 	_limit_low.text = str(int(lim.minimo))
 	_limit_on.set_pressed_no_signal(bool(lim.on))
@@ -1831,6 +2075,20 @@ static func limit_text(have: float, lim: Dictionary, stopped: bool, tipo: String
 	if stopped: return "Parado: hay %d %s; vuelve cuando baje de %d." % [int(have), Limits.product_name(tipo), int(lim.minimo)]
 	return "Para al llegar a %d (hay %d)." % [int(lim.tope), int(have)]
 
+## Lo que hay en una pila, dicho (puro): "3 pescados frescos", o con su tope si para al llenarse ("3 de 24 pescados
+## frescos": el tope por puesto del 9-dic, como Manor Lords; hasta el 10-dic no lo decía ninguna ficha).
+static func pile_words(kind: String, n: int, capped: bool) -> String:
+	if not capped: return Stocks.count_words(kind, n)
+	var c := Stocks.catalog(kind)
+	return "%d de %d %s" % [n, Crafts.FULL, String(c.get("varios", c.get("nombre", kind)))]
+
+## La escala de la barra de la meta (puro): fija en LIMIT_SCALE mientras entren el tope y lo que hay, así las marcas
+## se mueven al apretar − y + (hasta el 10-dic la escala seguía al tope y "parar en" quedaba siempre en el mismo
+## lugar: parecía que la barra no se actualizaba); con más, crece para que entren.
+const LIMIT_SCALE: float = 100.0
+static func limit_span(have: float, top: int) -> float:
+	return maxf(LIMIT_SCALE, maxf(float(top) * 1.25, have * 1.05))
+
 ## La barra de la meta (puro de dibujo): lo que hay, con las marcas de "volver bajo" y "parar en".
 class LimitBar extends Control:
 	var have := 0.0
@@ -1850,18 +2108,26 @@ class LimitBar extends Control:
 		var w := size.x
 		var y0 := 4.0
 		var h := 14.0
-		var span := maxf(float(top) * 1.25, 1.0)   # el tope queda a los cuatro quintos
-		draw_rect(Rect2(0, y0, w, h), Color(0.22, 0.15, 0.09))
+		var span := SiteCard.limit_span(have, top)
 		var fill := clampf(have / span, 0.0, 1.0) * w
-		var col := Color(0.80, 0.64, 0.40) if on else Color(0.58, 0.53, 0.45)   # la madera clara de la referencia
-		draw_rect(Rect2(1, y0 + 1, maxf(fill - 2.0, 0.0), h - 2), col)
+		var track := CardSkin.box("barra", [12, 6, 12, 6], [0, 0, 0, 0])   # la vaina de madera del kit (10-dic)
+		var ochre := CardSkin.tex("barra_relleno")
+		if track and ochre:
+			draw_style_box(track, Rect2(-4, y0 - 3, w + 8, h + 6))
+			if fill > 6.0: draw_texture_rect(ochre, Rect2(3, y0 + 2, fill - 6.0, h - 4), false, Color.WHITE if on else Color(0.7, 0.68, 0.64))
+		else:
+			draw_rect(Rect2(0, y0, w, h), Color(0.22, 0.15, 0.09))
+			var col := Color(0.80, 0.64, 0.40) if on else Color(0.58, 0.53, 0.45)   # la madera clara de la referencia
+			draw_rect(Rect2(1, y0 + 1, maxf(fill - 2.0, 0.0), h - 2), col)
 		var font: Font = get_theme_default_font()   # la letra del juego (la del tema), no la de respaldo (el revisor)
 		var xs: Array = []
 		for e in [[low, false], [top, true]]:
 			var x := clampf(float(e[0]) / span, 0.0, 1.0) * w
 			xs.append(x)
 			draw_line(Vector2(x, y0 - 2), Vector2(x, y0 + h + 2), UIStyle.INK, 2.0)
-			if e[1]:   # la punta de "parar en", como el triángulo de la referencia
+			var mark := CardSkin.tex("marca" if e[1] else "marca_redonda")   # las marcas del kit (10-dic): la punta, "parar en"; la bolita, "volver bajo"
+			if mark: draw_texture_rect(mark, Rect2(x - 7, y0 - 12, 14, 14), false)
+			elif e[1]:   # la punta de "parar en", como el triángulo de la referencia
 				draw_colored_polygon(PackedVector2Array([Vector2(x - 5, y0 - 4), Vector2(x + 5, y0 - 4), Vector2(x, y0 + 2)]), UIStyle.INK)
 		# Los números debajo de las marcas, sin salirse ni pisarse (con las marcas juntas, cada uno a su lado)
 		var lx: float = xs[0]
@@ -1945,7 +2211,31 @@ func _sign_button(sign: String, tip: String) -> Button:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(l)
+	if sign in ["−", "+"]: CardSkin.dress_button(b, "menos" if sign == "−" else "mas")   # los de madera de Gemini (10-dic)
 	return b
+
+## Las esquinas del pergamino (10-dic): los ornamentos de manuscrito, debajo de lo que va encima.
+func _draw_corners(c: Control) -> void:
+	var sz := c.size
+	for e in [["esquina_ai", Vector2(4, 4)], ["esquina_ad", Vector2(sz.x - 4, 4)], ["esquina_bi", Vector2(4, sz.y - 4)], ["esquina_bd", Vector2(sz.x - 4, sz.y - 4)]]:
+		var t := CardSkin.tex(String(e[0]))
+		if t == null: continue
+		var at: Vector2 = e[1]
+		var w := t.get_size() * 0.8
+		var x := at.x if at.x < sz.x * 0.5 else at.x - w.x
+		var y := at.y if at.y < sz.y * 0.5 else at.y - w.y
+		c.draw_texture_rect(t, Rect2(Vector2(x, y), w), false, Color(1, 1, 1, 0.85))
+
+## El título de una sección (10-dic): la cinta con su rombo dorado; sin la cinta, como antes.
+func _section(text: String) -> Control:
+	var sb := CardSkin.ribbon()
+	if sb == null: return _label(text, 13, UIStyle.INK_SOFT)
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(_label(text, 13, UIStyle.INK))
+	return pc
 
 # ── La casa que crece (5.23) ────────────────────────────────────────────────
 

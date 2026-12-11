@@ -95,6 +95,13 @@ func _process(_d: float) -> bool:
 			if _wait(2500): return false
 			var s = m.sites.get_site(site)
 			_check("el panel dice el tope nuevo", m.site_card._limit_top.text == "10", m.site_card._limit_top.text)
+			# La barra (10-dic, el usuario: "esa línea se buguea, no se actualiza"): tiene el tope nuevo y su marca se corrió
+			var bar = m.site_card._limit_bar
+			var card_script = load("res://src/ui/site_card.gd")
+			var frac: float = float(bar.top) / card_script.limit_span(float(bar.have), int(bar.top))
+			var frac40: float = 40.0 / card_script.limit_span(float(bar.have), 40)
+			_check("la barra tiene el tope nuevo y la marca se corrió", int(bar.top) == 10 and int(bar.low) == 5 and frac < frac40 - 0.05, "tope %d, mínimo %d, marca al %d %% (con 40, al %d %%)" % [int(bar.top), int(bar.low), roundi(frac * 100.0), roundi(frac40 * 100.0)])
+			_check("la barra muestra lo que hay", is_equal_approx(float(bar.have), float(m.sites.product_total("bayas", m.stocks))), "%s contra %s" % [str(bar.have), str(m.sites.product_total("bayas", m.stocks))])
 			_check("llegó al tope: para", bool(s.get("parado", false)))
 			var texts: Array = m.notices.shown.map(func(e): return String(e.text))
 			var said := ""

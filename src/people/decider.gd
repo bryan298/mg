@@ -1638,19 +1638,7 @@ static func outdoor_rate(p: Person, air: float, weather: Dictionary, now_d: floa
 ## puede ahumar carne: ese no avisa).
 ## `at`: desde cuánto cuenta como lleno (el aviso vuelve a armarse recién bajo el 90 %).
 static func full_output(stocks: Stocks, site: Dictionary, at: int = Crafts.FULL) -> Dictionary:
-	var tipo := String(site.get("tipo", ""))
-	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
-	var outs: Array = []
-	if tipo in PeopleBalance.CAPPED_JOBS:
-		var piles: Array = info.get("pilas", [])
-		if not piles.is_empty(): outs = [String(piles[0][0])]
-	elif info.has("taller") or info.has("recetas"):
-		for rc in Crafts.chosen(site):   # las que hace: la elegida en la ficha (10-dic) o todas
-			if not (rc as Dictionary).is_empty() and not outs.has(String(rc.a)): outs.append(String(rc.a))
-	if info.get("secadero", false): outs = ["pescado_seco"]   # el secadero (10-dic): para al llenarse su pila
-	if Livestock.is_pen(tipo):   # lo que dan los animales (H16-07): el gallinero y el corral con la leche elegida paran al llenarse
-		var da := String(Livestock.info(tipo).get("da", ""))
-		if da != "" and not outs.has(da): outs.append(da)
+	var outs := capped_outputs(site)
 	if outs.is_empty(): return {}
 	var full := {}
 	for kind in outs:
@@ -1661,6 +1649,26 @@ static func full_output(stocks: Stocks, site: Dictionary, at: int = Crafts.FULL)
 		if n < at: return {}
 		full = {"tipo": kind, "n": n}
 	return full
+
+## Lo que hace un puesto y para al llenarse su pila (Crafts.FULL; el tope por puesto del 9-dic, como Manor Lords).
+## Los de CAPPED_JOBS, su primera pila; los talleres, lo que hacen (la receta elegida o todas); el secadero, la carbonera
+## y lo que dan los animales. La granja no (la cosecha no espera) ni la leñera (tiene su meta de leña).
+static func capped_outputs(site: Dictionary) -> Array:
+	var tipo := String(site.get("tipo", ""))
+	var info: Dictionary = Sites.BUILDINGS.get(tipo, {})
+	var outs: Array = []
+	if tipo in PeopleBalance.CAPPED_JOBS:
+		var piles: Array = info.get("pilas", [])
+		if not piles.is_empty(): outs = [String(piles[0][0])]
+	elif info.has("taller") or info.has("recetas"):
+		for rc in Crafts.chosen(site):   # las que hace: la elegida en la ficha (10-dic) o todas
+			if not (rc as Dictionary).is_empty() and not outs.has(String(rc.a)): outs.append(String(rc.a))
+	if info.get("secadero", false): outs = ["pescado_seco"]   # el secadero (10-dic): para al llenarse su pila
+	if info.get("carbonera", false): outs = ["carbon"]   # la carbonera no abre el montículo con su pila llena
+	if Livestock.is_pen(tipo):   # lo que dan los animales (H16-07): el gallinero y el corral con la leche elegida paran al llenarse
+		var da := String(Livestock.info(tipo).get("da", ""))
+		if da != "" and not outs.has(da): outs.append(da)
+	return outs
 
 ## El aviso del puesto lleno (puro): qué está lleno y quién lo vacía. "Lleno" o "llena" según el edificio (el revisor:
 ## salía "el saladero está llena"); "no hace más", no "no trabaja": el cazador carnea lo cazado, la cabrera ordeña.
