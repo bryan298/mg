@@ -646,3 +646,14 @@ func test_al_herido_lo_llevan_a_una_casa_o_a_su_manta() -> void:
 	var hut := s.sites.place("choza", t.spawn + Vector3(25, 0, 0))
 	s.sites.get_site(hut).estado = "lista"
 	assert_eq(int(s._bed_near(t.spawn, q)[1]), hut, "con una casa a 25 m, a la casa (antes, la carpa vieja a 9 m)")
+
+func test_un_dia_de_comida_en_singular() -> void:
+	# La partida jugada del 10-dic: "Queda comida para unos 1 días: 22 raciones"
+	var st := Stocks.new()
+	st.setup(_camp_piles())
+	for pl in st.piles: pl.n = 0
+	var per_day := PeopleBalance.SATIETY_PER_HOUR * 24.0 / 37.0 * 8.0
+	st.piles[0].n = int(ceil(per_day * 1.2))
+	assert_string_contains(st.warning(8), "para un día:", st.warning(8))
+	st.piles[0].n = int(ceil(per_day * 2.2))
+	assert_string_contains(st.warning(8), "para unos 2 días:", st.warning(8))

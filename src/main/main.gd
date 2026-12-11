@@ -1075,19 +1075,20 @@ func _deliver_gear() -> void:
 ## Los puestos cambiaron (paso 9.3): se avisa quién empieza en cada edificio y quién vuelve a peón.
 func _on_jobs_changed(changes: Array) -> void:
 	if _restoring: return
+	var said := Jobs.notices(changes)   # quien pasó de un edificio a otro no "vuelve a peón" (la partida jugada del 10-dic)
 	var started := {}   # obra → ["Ciriaco (leñador)", …]
 	var back: PackedStringArray = []
-	for c in changes:
-		var p := people.get_person(c[0])
-		if p == null: continue
-		var first: String = p.name.get_slice(" ", 0)
-		if int(c[2]) >= 0:
-			var s := sites.get_site(c[2])
-			if s.is_empty(): continue
+	for id in said.started:
+		var s := sites.get_site(int(id))
+		if s.is_empty(): continue
+		for pid in said.started[id]:
+			var p := people.get_person(int(pid))
+			if p == null: continue
 			if not started.has(s.id): started[s.id] = []
-			started[s.id].append("%s (%s)" % [first, Jobs.title(s.tipo, p.sex)])
-		elif int(c[1]) >= 0:
-			back.append(first)
+			started[s.id].append("%s (%s)" % [p.name.get_slice(" ", 0), Jobs.title(s.tipo, p.sex)])
+	for pid in said.back:
+		var p := people.get_person(int(pid))
+		if p != null: back.append(p.name.get_slice(" ", 0))
 	for id in started:
 		Events.say("Nuevo puesto en %s: %s." % [Sites.named(sites.get_site(id).tipo), ", ".join(started[id])], "info")
 	if not back.is_empty():

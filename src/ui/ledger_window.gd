@@ -188,7 +188,7 @@ func _people_pages() -> void:
 		tally.add_child(_tally(String(e[0]), int(e[1]), String(e[2])))
 	_right.add_child(_heading(Ledger.season_name(season)))
 	var last: Dictionary = _last_day_of(season)
-	_right.add_child(_ink("Al terminar: %d personas (%d chicos, %d adultos, %d ancianos)." % [int(last.get("gente", 0)), int(last.get("ninos", 0)), int(last.get("adultos", 0)), int(last.get("ancianos", 0))], 15, false, 440.0))
+	_right.add_child(_ink(Ledger.people_text(int(last.get("gente", 0)), int(last.get("ninos", 0)), int(last.get("adultos", 0)), int(last.get("ancianos", 0))), 15, false, 440.0))
 	_right.add_child(_ink("Entre %d y %d en la estación." % [int(sum.gente_min), int(sum.gente_max)], 14, true))
 	_right.add_child(_heading("De qué se murió"))
 	if sum.muertes.is_empty(): _right.add_child(_ink("Nadie, en esta estación.", 14, true))

@@ -72,6 +72,12 @@ static func season_index(d: int) -> int:
 static func season_name(i: int) -> String:
 	return "%s del año %d" % [GameClock.SEASON_NAMES[posmod(i, 4)], int(i / 4) + 1]
 
+## La gente al terminar la estación (puro): "Al terminar: 8 personas (1 chico, 6 adultos, 1 anciano)." Antes decía
+## "1 chicos, 1 ancianos" (la partida jugada del 10-dic).
+static func people_text(total: int, kids: int, adults: int, old: int) -> String:
+	var n := func(k: int, one: String, many: String) -> String: return "%d %s" % [k, one if k == 1 else many]
+	return "Al terminar: %s (%s, %s, %s)." % [n.call(total, "persona", "personas"), n.call(kids, "chico", "chicos"), n.call(adults, "adulto", "adultos"), n.call(old, "anciano", "ancianos")]
+
 ## Lo de una estación (puro): la suma de sus días. {dias, gente (la del último día), gente_min, gente_max, nac, lleg,
 ## fueron, muertes {causa: n}, hecho/usado/comido/podrido/quemado {tipo: n}, hay {tipo: n} (lo del último día)}.
 static func season_sum(records: Array, i: int) -> Dictionary:

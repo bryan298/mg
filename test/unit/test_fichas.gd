@@ -37,3 +37,21 @@ func test_que_para_con_la_pila_llena() -> void:
 	assert_true(Decider.full_output(st, s.get_site(id)).is_empty())
 	for i in st.piles.size(): if int(st.piles[i].get("obra", -1)) == id: st.piles[i].n = Crafts.FULL
 	assert_eq(String(Decider.full_output(st, s.get_site(id)).get("tipo", "")), "carbon", "la carbonera llena avisa, como los demás")
+
+## El historial de avisos limpia los emojis con UIStyle.plain: el "+" de los botones se queda (la partida jugada del
+## 10-dic: "Sumá gente con el +." se leía "Sumá gente con el").
+func test_plain_deja_el_mas_y_el_menos() -> void:
+	assert_eq(UIStyle.plain("Sumá gente con el +."), "Sumá gente con el +.")
+	assert_eq(UIStyle.plain("bajalo con el − y subilo con +"), "bajalo con el − y subilo con +")
+	assert_eq(UIStyle.plain("😠 Hostil: arma su flota"), "Hostil: arma su flota", "los emojis se siguen yendo")
+
+## La ayuda de construir: el aviso va en su renglón, no al final de los controles (la partida jugada del 10-dic: "…clic
+## derecho sale · LEJOS: a 71 m de donde vive la ge").
+func test_la_ayuda_de_construir_pone_el_aviso_abajo() -> void:
+	var lejos := BuildTool.far_text("pescador", Vector3(150, 0, 0), [Vector3.ZERO])
+	var t := BuildTool.hint_text("Choza del pescador (pide 4 troncos) · clic pone la obra", ["NO: mucha pendiente", "", lejos])
+	var lines := t.split("\n")
+	assert_eq(lines.size(), 2, t)
+	assert_eq(lines[0], "Choza del pescador (pide 4 troncos) · clic pone la obra")
+	assert_true(lines[1].begins_with("NO: mucha pendiente · LEJOS: a 150 m"), lines[1])
+	assert_eq(BuildTool.hint_text("Choza (pide 6 troncos)", ["", ""]), "Choza (pide 6 troncos)", "sin avisos, un renglón")

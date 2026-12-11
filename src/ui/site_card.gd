@@ -494,6 +494,7 @@ func _build(world: Node3D) -> void:
 	_mats.visible = false
 	col.add_child(_mats)
 	_state = _label("", 14, UIStyle.INK)
+	_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # "Juntando material · espera que talen 4 árboles…" ensanchaba la ficha hasta meter el ✕ bajo la barra de construir (sonda_obra_bosque, 10-dic)
 	box.add_child(_state)
 	_store_total = _label("", 16, UIStyle.INK)
 	if UIStyle.title_font(): _store_total.add_theme_font_override("font", UIStyle.title_font())

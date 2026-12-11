@@ -581,7 +581,7 @@ func warning(people: int, stored: int = 0) -> String:
 	if total() + stored == 0: return "Se acabó lo que se salvó del naufragio: ya no queda nada para comer."
 	var d := days_left(people, stored)
 	if d >= 3.0: return ""
-	return "Queda comida para %s: %d raciones." % ["menos de un día" if d < 1.0 else "unos %d días" % roundi(d), total() + stored]
+	return "Queda comida para %s: %d raciones." % ["menos de un día" if d < 1.0 else ("un día" if roundi(d) <= 1 else "unos %d días" % roundi(d)), total() + stored]   # no "unos 1 días" (10-dic)
 
 # ── Guardar y cargar (sección "provisiones") ─────────────────────────────────
 

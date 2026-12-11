@@ -105,3 +105,6 @@ func test_la_obra_que_no_avanza_hace_dias() -> void:
 	Events.notify.disconnect(on)
 	Clock.day = int(keep[0])
 	Clock.hour = float(keep[1])
+
+func test_le_faltan_en_plural() -> void:
+	assert_eq(Sites.slow_why(Sites.SLOW_OBRA_H, 2, false, "troncos"), "le faltan troncos y no queda en las pilas", "la partida jugada del 10-dic: decía 'le falta troncos'")

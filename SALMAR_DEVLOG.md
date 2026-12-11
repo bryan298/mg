@@ -5076,6 +5076,32 @@ La primera de las cinco fuentes de comida nuevas (`docs/FUENTES_COMIDA.md`), pro
   edificio a otro (Godot renombraba las filas nuevas mientras las viejas esperaban borrarse): arreglado. Falta la tanda 5 de escenas (depósito, almacén, granero, corral, arquería, torre de vigía) y las
   demás tandas con las cabezas cuadradas.
 
+## Una partida jugada a mano y lo que salió de ella (10 de diciembre, a la noche)
+
+El usuario pidió jugar una partida "como jugador real" y anotar todo. Se jugó con la ventana, el mouse y el teclado
+hasta el día 3 del primer invierno (semilla 854084): murieron 4 de 8 de hambre. Las notas, día por día y con un
+resumen al principio, están en `docs/PARTIDA_JUGADA.md`. Se arreglaron los errores confirmados en el código:
+
+- **"Ilda, Teodric vuelven a peón" con los dos ya en el granero.** `Jobs.assign` da dos cambios por quien pasa de un
+  edificio a otro (sale → −1, entra al nuevo) y `_on_jobs_changed` contaba el primero como "vuelve a peón". Ahora
+  `Jobs.notices` (puro, con pruebas) arma los avisos y salta a quien empieza en otro lado.
+- **"Sumá gente con el +." se leía "Sumá gente con el".** `UIStyle.plain`, que saca los emojis del historial de
+  avisos, sacaba también el "+." (no tiene letras). Ahora el "+" y el "−" se quedan.
+- **La ayuda de construir se salía de la pantalla justo en el aviso** ("…clic derecho sale · LEJOS: a 71 m de donde
+  vive la ge"). `BuildTool.hint_text` pone los controles arriba y "NO:", lo que hay que talar y "LEJOS" en un renglón
+  aparte, con autowrap.
+- **`sonda_obra_bosque` fallaba desde el commit de las fichas** (4463932): la línea de estado de la obra ("Juntando
+  material · espera que talen 4 árboles o rocas de su lugar") no bajaba de renglón, la ficha se ensanchaba a 572 px y
+  su ✕ quedaba debajo de la barra de construir, que se comía el clic. La línea ahora baja de renglón.
+- Textos: "le faltan troncos" (era "le falta"), "comida para un día" (era "unos 1 días") y "1 chico, 1 anciano"
+  en las cuentas (`Ledger.people_text`).
+
+Quedan para investigar, sin tocar: por qué se pudrió el pescado fresco mientras se comía la reserva (lo más probable:
+la pila a 85 m con el aire bajo 8 °C, cuando cada uno come solo de lo cercano), dos leñadores fijados que el granero
+se llevó igual, la pila del pescador "llena (25)" con tope 24 y la temperatura de la primera hora (15° → 5°).
+Pruebas: 1301 de 1301; sondas puestos, cuentas, giro_iman, obra_bosque, granero, pesca y fichas, todas bien; un
+revisor independiente no encontró errores.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

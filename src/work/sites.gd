@@ -2298,7 +2298,7 @@ static func slow_why(hours_still: float, free_peons: int, prioritized: bool, lac
 	if unmarked > 0: return clearing_text(standing, unmarked)
 	if stuck > 0 and stuck >= standing: return clearing_text(standing, 0) + "; nadie va a talarlos: están junto a los lobos o el jabalí, o no se llega"
 	if standing > 0: return clearing_text(standing, 0) + ("; los talan los peones libres y no hay ninguno" if free_peons <= 0 else "; los peones libres están con otra cosa")
-	if lacking != "": return "le falta %s y no queda en las pilas" % lacking
+	if lacking != "": return "le %s %s y no queda en las pilas" % ["faltan" if lacking.ends_with("s") else "falta", lacking]   # "le faltan troncos" (la partida jugada del 10-dic)
 	if free_peons <= 0 or prioritized: return ""
 	return "los peones están con otras obras; dale prioridad desde su ficha"
 

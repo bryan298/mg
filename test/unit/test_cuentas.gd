@@ -149,3 +149,8 @@ func test_lo_del_revisor() -> void:
 	var rows := Ledger.goods_rows(Ledger.season_sum(led.days, 0), {}, false)
 	assert_eq(int(rows[0].tendencia), 0, "sin base, sin flechita")
 	assert_eq(a.id, pp.all()[0].id)
+
+## Los textos que se leían mal en la partida jugada del 10-dic.
+func test_la_gente_de_la_estacion_en_singular_y_plural() -> void:
+	assert_eq(Ledger.people_text(8, 1, 6, 1), "Al terminar: 8 personas (1 chico, 6 adultos, 1 anciano).")
+	assert_eq(Ledger.people_text(1, 0, 1, 0), "Al terminar: 1 persona (0 chicos, 1 adulto, 0 ancianos).")

@@ -138,6 +138,22 @@ static func _d2(p: Person, s: Dictionary, sites: Sites = null) -> float:
 	var at := base_of(p, sites)
 	return Vector2(at.x - s.pos.x, at.z - s.pos.z).length_squared()
 
+## Qué se avisa de unos cambios de puesto (puro): {"started": {obra: [persona, …]}, "back": [persona, …]}. `assign` da
+## dos cambios por quien pasa de un edificio a otro (sale del viejo → −1, entra al nuevo) y el primero no es "vuelve a
+## peón": de ahí salía "Ilda, Teodric vuelven a peón" con los dos ya en el granero (la partida jugada del 10-dic).
+static func notices(changes: Array) -> Dictionary:
+	var started := {}
+	var placed := {}
+	for c in changes:
+		if int(c[2]) < 0: continue
+		if not started.has(int(c[2])): started[int(c[2])] = []
+		(started[int(c[2])] as Array).append(int(c[0]))
+		placed[int(c[0])] = true
+	var back: Array = []
+	for c in changes:
+		if int(c[2]) < 0 and int(c[1]) >= 0 and not placed.has(int(c[0])) and not back.has(int(c[0])): back.append(int(c[0]))
+	return {"started": started, "back": back}
+
 ## Cómo se llama su oficio ("leñadora"); "" si el edificio no tiene puestos.
 static func title(tipo: String, sex: String) -> String:
 	var o = Sites.BUILDINGS.get(tipo, {}).get("oficio", [])

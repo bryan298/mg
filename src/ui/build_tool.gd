@@ -709,9 +709,21 @@ func _process(_delta: float) -> void:
 	var turn := "se gira sola hacia el mar" if Sites.BUILDINGS[tipo].get("mar", false) else (SNAPPED_TEXT if snapped_road else "%s · rueda 5° · R 90° · clic apretado y arrastrar gira" % angle_text(yaw))   # corto: con "NO: …" y lo de talar se salía de la pantalla   # la salina (11d): la compuerta, siempre al agua
 	if _dragging and not Sites.BUILDINGS[tipo].get("mar", false): turn = "%s · soltá para ponerla · clic derecho cancela el giro (Alt: sin enganche a 45°)" % angle_text(yaw)   # la guía del giro (Manor Lords)
 	if Sites.BUILDINGS[tipo].get("pozo", false): turn = "azul: hay agua debajo · violeta: salobre · " + turn   # 10c
-	_hint.text = "%s (pide %s) · %s%s%s" % [UIStyle.first_upper(String(Sites.BUILDINGS[tipo].nombre)), _needs_text(), turn, "" if _dragging else " · clic pone la obra · clic derecho sale", "" if valid else " · NO: " + why_not]   # arrastrando, el derecho cancela el giro (no sale)
-	if cut_n > 0: _hint.text += " · %s para talar" % ("1 árbol o roca" if cut_n == 1 else "%d árboles o rocas" % cut_n)
-	_hint.text += far_text(tipo, work_at, _where_people_live())
+	var warns: Array = []   # abajo, en su renglón: lo que importa no se va por el borde (la partida jugada del 10-dic)
+	if not valid: warns.append("NO: " + why_not)
+	if cut_n > 0: warns.append("%s para talar" % ("1 árbol o roca" if cut_n == 1 else "%d árboles o rocas" % cut_n))
+	warns.append(far_text(tipo, work_at, _where_people_live()))
+	_hint.text = hint_text("%s (pide %s) · %s%s" % [UIStyle.first_upper(String(Sites.BUILDINGS[tipo].nombre)), _needs_text(), turn, "" if _dragging else " · clic pone la obra · clic derecho sale"], warns)   # arrastrando, el derecho cancela el giro (no sale)
+
+## La ayuda de construir (puro): los controles arriba y, en un renglón aparte, lo que el jugador tiene que leer ("NO:
+## …", lo que hay que talar, "LEJOS: …"). Todo en una línea se salía de la pantalla y se perdía justo el aviso: "…clic
+## derecho sale · LEJOS: a 71 m de donde vive la ge" (la partida jugada del 10-dic).
+static func hint_text(controls: String, warns: Array) -> String:
+	var shown: PackedStringArray = []
+	for w in warns:
+		var t := String(w).trim_prefix(" · ").strip_edges()
+		if t != "": shown.append(t)
+	return controls if shown.is_empty() else controls + "\n" + " · ".join(shown)
 
 func _build() -> void:
 	# Los botones los pone la barra de herramientas (Toolbar: la barra de construir y su hoja); acá, la ayuda
@@ -723,6 +735,7 @@ func _build() -> void:
 	_hint.offset_right = 380.0
 	_hint.offset_top = TopBar.BAR_H + 18.0   # debajo de la barra de arriba (la tapaba: el revisor, 8.2)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # el "LEJOS" largo baja de renglón en vez de salirse (10-dic)
 	_hint.add_theme_font_size_override("font_size", 15)
 	_hint.add_theme_color_override("font_color", VillagerCard.INK)
 	var hb := StyleBoxFlat.new()

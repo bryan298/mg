@@ -274,7 +274,9 @@ static var _has_word: RegEx = null
 
 ## Saca los emojis sueltos de un texto ("😠 Hostil: arma su flota" → "Hostil: arma
 ## su flota"): se van las palabras sin ninguna letra ni número. Los textos del juego
-## vienen con emojis de antes; en los paneles de madera se leen mejor sin ellos.
+## vienen con emojis de antes; en los paneles de madera se leen mejor sin ellos. El "+" y el "−" de los botones se
+## quedan, con su punto si lo tienen: "Sumá gente con el +." perdía el "+." en el historial de avisos (la partida
+## jugada del 10-dic).
 static func plain(text: String) -> String:
 	if _has_word == null:
 		_has_word = RegEx.create_from_string("[\\p{L}\\p{N}]")
@@ -282,7 +284,7 @@ static func plain(text: String) -> String:
 	for line in text.split("\n"):
 		var keep: PackedStringArray = []
 		for tok in line.split(" ", false):
-			if _has_word.search(tok) != null or tok in ["·", "—", "-", "|", "/", "%"]:
+			if _has_word.search(tok) != null or tok in ["·", "—", "-", "|", "/", "%"] or tok.rstrip(".,:;)") in ["+", "−"]:
 				keep.append(tok)
 		lines.append(" ".join(keep))
 	return "\n".join(lines)

@@ -318,3 +318,36 @@ func test_sigue_trabajando_aunque_la_cama_quede_lejos() -> void:
 	assert_eq(d.why[0][0], "oficio", "a las 15 también: ya no hay hora de acostarse (7-dic)")
 	ctx["tent"] = w.lodge + Vector3(0, 0, 6)   # con la cama al lado, sí
 	assert_eq(Decider.choose(p, ctx).why[0][0], "oficio", "con la cama al lado, a las 15 sigue")
+
+# ── Los avisos (la partida jugada del 10-dic) ───────────────────────────────
+
+func test_quien_pasa_de_un_edificio_a_otro_no_vuelve_a_peon() -> void:
+	# Ilda (1) y Teodric (2) salen del leñador (5) y entran al granero (9); Teresa (3) queda sin puesto
+	var said := Jobs.notices([[1, 5, -1], [2, 5, -1], [3, 7, -1], [1, -1, 9], [2, -1, 9]])
+	assert_eq(said.started, {9: [1, 2]}, "los dos empiezan en el granero")
+	assert_eq(said.back, [3], "solo Teresa vuelve a peón")
+
+func test_los_avisos_sin_cambios_de_edificio() -> void:
+	var said := Jobs.notices([[4, -1, 2], [6, 2, -1]])
+	assert_eq(said.started, {2: [4]})
+	assert_eq(said.back, [6])
+	assert_eq(Jobs.notices([]), {"started": {}, "back": []}, "sin cambios no se avisa nada")
+
+func test_el_aviso_con_el_reparto_de_verdad() -> void:
+	# El leñador fijado en 0 suelta a su gente y el depósito (automático) la toma: nadie "vuelve a peón"
+	var pp := People.new()
+	var s := Sites.new()
+	var wood := _built(s, "lenador", Vector3(10, 0, 10))
+	var a := _adult(pp, Vector3(12, 0, 10))
+	var b := _adult(pp, Vector3(13, 0, 10))
+	for i in 3: _adult(pp, Vector3(50 + i, 0, 50))
+	s.set_cupo(wood, 2)
+	Jobs.assign(pp.all(), s, float(Clock.day))
+	assert_eq(a.job, wood)
+	assert_eq(b.job, wood)
+	s.set_cupo(wood, 0)
+	var store := _built(s, "deposito", Vector3(14, 0, 10))
+	var ch := Jobs.assign(pp.all(), s, float(Clock.day))
+	var said := Jobs.notices(ch)
+	assert_true(said.started.has(store), "el depósito toma gente: %s" % [ch])
+	for pid in said.started.get(store, []): assert_false(said.back.has(pid), "quien entró al depósito no vuelve a peón")
