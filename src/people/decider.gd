@@ -180,6 +180,8 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	var pen_task := ""   # el gallinero y el corral de cabras (7-dic, Livestock): "recoger" o "alimentar"
 	var pen_feed := -1   # y la pila de donde trae la comida del comedero
 	var coal_wood := -1  # y la pila de leña de donde trae, para apilar
+	var dry_task := ""   # el secadero (10-dic, Drying): "colgar" o "descolgar"
+	var dry_fish := -1   # y la pila de pescado fresco de donde trae, para colgar
 	var job_recipe := {}  # y la receta que hace (el ahumadero tiene dos: la de lo que más se pudre, 7-dic)
 	var job_fuel := -1   # y la de leña, si el horno no tiene para la próxima tanda
 	var job_vats := false   # el curtidor (12e): un balde de agua para las tinas
@@ -282,6 +284,26 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if coal_task == "apilar": coal_wood = wood
 			wait_help = coal_task == "" and idle_why != "no llegan a la carbonera"   # sin leña (cerca o lejos) o la pila llena
 			scores["oficio" if coal_task != "" else "puesto"] = JOB_SCORE if coal_task != "" else JOB_IDLE_SCORE
+		elif info.get("secadero", false):   # el secadero (10-dic, Drying): cuelga el pescado fresco, el tiempo lo seca y lo descuelga
+			var own := -1
+			if stocks:
+				for i in stocks.piles.size():
+					if int(stocks.piles[i].get("obra", -1)) == int(job_site.id) and String(stocks.piles[i].tipo) == "pescado_seco": own = i
+			var fish_far := stocks.pile_of("pescado_fresco", job_site.pos) if stocks else -1
+			var fish := near_pile(stocks, fish_far, job_site.pos) if stocks else -1
+			var fish_free := stocks.free_of(fish) if fish >= 0 else 0
+			var own_n := int(stocks.piles[own].n) if own >= 0 else 0
+			var w: Dictionary = ctx.get("weather", {})
+			var air := float(ctx.get("air", 15.0))
+			dry_task = Drying.task(job_site, fish_free, own_n, air, float(w.get("rain", 0.0)))
+			idle_why = Drying.wait_why(job_site, fish_free, own_n, air, float(w.get("rain", 0.0)))
+			if dry_task == "" and Drying.phase(job_site) == "cargando" and fish < 0 and fish_far >= 0: idle_why = far_input_why()
+			if dry_task != "" and ctx_sites and ctx_sites.blocked(int(job_site.id), now):
+				dry_task = ""
+				idle_why = "no llegan al secadero"
+			if dry_task == "colgar": dry_fish = fish
+			wait_help = dry_task == "" and idle_why != "no llegan al secadero"   # mientras se seca o sin pescado: ayuda como peón
+			scores["oficio" if dry_task != "" else "puesto"] = JOB_SCORE if dry_task != "" else JOB_IDLE_SCORE
 		elif info.has("taller"):   # los talleres (Crafts): trae lo que pide la receta, lo trabaja en su mesa, deja lo que sale en su pila
 			# Con varias recetas (el ahumadero), la que anda y más pierde por día en la pila de lo que pide (lo que más se
 			# pudre: Stocks.rot_rate); si ninguna anda, por qué (Crafts.combined_why)
@@ -976,6 +998,21 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 					Plan.take(pen_feed, pile.centro, "agarra %s" % (String(feed.get("uno", sp.come)) if n == 1 else "%d %s" % [n, String(feed.get("varios", feed.get("nombre", sp.come)))]), n),
 					Plan.go_to(free_spot(around(trough, 0.8, from, 6), taken), "lo lleva al comedero"),
 					Plan.pen(sid, trough, "alimentar", Livestock.FEED_S, "les echa %s en el comedero" % String(feed.get("nombre", sp.come)))]
+		"oficio" when dry_task != "":   # el secadero (10-dic, Drying): a buscar pescado fresco y colgarlo, o a descolgar el seco
+			var table := Sites.table_of(job_site)
+			var work_at := free_spot(around(table, 0.9, from, 6), taken)
+			var sid := int(job_site.id)
+			if dry_task == "colgar":
+				var pile: Dictionary = stocks.piles[dry_fish]
+				var n := maxi(Drying.trip(job_site, stocks.free_of(dry_fish)), 1)
+				reserve = dry_fish
+				reserve_n = n
+				plan = [Plan.go_to(free_spot(beside(pile.uso, pile.centro), taken), "va a buscar pescado fresco para el secadero"),
+					Plan.take(dry_fish, pile.centro, "agarra %d pescados frescos" % n if n > 1 else "agarra un pescado fresco", n),
+					Plan.go_to(work_at, "lleva el pescado al secadero"),
+					Plan.drying(sid, table, "colgar", Drying.HANG_S, "cuelga el pescado en los palos")]
+			else:
+				plan = [Plan.go_to(work_at, "va a descolgar el pescado seco"), Plan.drying(sid, table, "descolgar", Drying.TAKE_S, "descuelga el pescado seco")]
 		"oficio" when coal_task != "":   # la carbonera (7-dic, Charcoal): a buscar leña y apilarla, prenderla, vigilarla o abrirla
 			var table := Sites.table_of(job_site)
 			var work_at := free_spot(around(table, 0.9, from, 6), taken)
@@ -1591,6 +1628,7 @@ static func full_output(stocks: Stocks, site: Dictionary, at: int = Crafts.FULL)
 	elif info.has("taller") or info.has("recetas"):
 		for rc in Crafts.chosen(site):   # las que hace: la elegida en la ficha (10-dic) o todas
 			if not (rc as Dictionary).is_empty() and not outs.has(String(rc.a)): outs.append(String(rc.a))
+	if info.get("secadero", false): outs = ["pescado_seco"]   # el secadero (10-dic): para al llenarse su pila
 	if Livestock.is_pen(tipo):   # lo que dan los animales (H16-07): el gallinero y el corral con la leche elegida paran al llenarse
 		var da := String(Livestock.info(tipo).get("da", ""))
 		if da != "" and not outs.has(da): outs.append(da)

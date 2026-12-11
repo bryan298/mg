@@ -5019,6 +5019,23 @@ y el contrato en `docs/CONTRATO_GEMINI.md`. Se integraron en la rama `gemini-ald
       hambre.
     - Por eso los días de comida y la regla de la emulación vuelven a contar todo.
 
+## El secadero de pescado (10 de diciembre, a la noche)
+
+La primera de las cinco fuentes de comida nuevas (`docs/FUENTES_COMIDA.md`), propuesta por Gemini en la fase 16.
+
+- **Qué es:** bastidores de palos al aire donde el pescado se seca con el viento frío, como los *hjell* de Noruega. Sin
+  sal ni leña. El secador cuelga 12 frescos de a 4; el tiempo los seca; seco, los descuelga: 10 secos en su pila.
+- **Los números del plan no servían.** Con 72 h entre 0 y 10 °C y daño sobre 12 °C, `tools/sondas/medir_secadero.gd`
+  (el clima real hora por hora, 4 semillas, 3 años) dio 8 secos por año: las tardes de primavera y otoño pasan los 12 °C
+  y el invierno dura 7 días. **El usuario eligió** 48 h entre 0 y 12 °C, daño sobre 16 °C o con lluvia, y que el secador
+  no cuelgue con calor ni con lluvia. Da 36 secos por año (nada en verano), un octavo de lo que saca un pescador.
+- **Cómo está hecho:** `Drying` (puro, como `Charcoal`); el tiempo corre en `Sites.dry_racks`, al lado de la sal de las
+  salinas; lo colgado cuenta en `Sites.stored_food` (las raciones cuadran), vuelve al demoler y se guarda.
+- **Arte provisorio:** el modelo del puesto de pescado, el ícono del saladero y la pila del pescado salado
+  (`Toolbar.ICON_STAND_IN`, `CampView.PILE_STAND_IN`) hasta el lote 12 de Gemini. El granero todavía no lo guarda.
+- **Gemini:** fases 17 a 20 escritas en `docs/AUDITORIA_GEMINI.md` (la cadena del grano, el hierro, el ayuntamiento y
+  los niveles, las partidas largas), las cuatro que eligió el usuario.
+
 ## Lo que sigue
 
 - **La auditoría estructura por estructura** (pedido del usuario, 6-dic): que cada una funcione sola y con las ligadas (el almacén y el granero, siempre). El cazador: bien puesto ya caza y produce (5.38); con la cabaña lejos de la comida todavía caza poco, y eso espera decisiones del usuario (la zona sola sobre el manchón, el aviso de cabaña lejos, la carne que se pudre). Después sigue la leña: leñador, leñera y aserradero. Sin emular años: solo pruebas, sondas y fotos; al final, una emulación de todo junto.

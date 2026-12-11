@@ -411,6 +411,102 @@ Ordená las 5 mejores y descartá en voz alta las que son comida gratis. Ideas p
 
 ---
 
+## FASE 17. La cadena del grano, de punta a punta (auditoría número 2)
+
+**Por qué:** en las cuatro aldeas de 84 días el grano se come crudo el 80–90 % y sale muy poco pan (0, 6, 21 y 36 panes
+en tres años; la fase 16 midió que el pan rinde +69 % sobre el grano). Desde el 10-dic hay reglas nuevas: el trigo se
+siembra el mismo otoño en que se cosecha lo anterior, las cabras comen grano, y con molino y panadería listos todo el
+grano queda para el molino (`FoodReserve.held`). Hay que saber si la cadena funciona como dice o si algo la frena.
+**Qué:** `src/work/farming.gd` (siembra, cosecha, `finish_year`, el descanso del campo), `src/work/fields.gd`, la trilla
+(`"trillar"` en `src/people/decider.gd` y `src/people/people_sim.gd`), el molino y la panadería (`Sites.BUILDINGS`,
+`src/work/crafts.gd`), `src/work/food_reserve.gd`, `Stocks.held_back` y `Stocks.feed_back` (`src/people/stocks.gd`), y en
+el Decider qué come cada uno (`nearest_food`, `last_resort_food`). Docs: `docs/SIEMBRA.md` y `docs/ALDEANOS.md` (lo que
+nombre el grano, el molino y el pan).
+**Preguntas:**
+1. Seguí un grano desde la siembra hasta la boca: siembra, crecimiento, cosecha (gavillas), trilla, pila de grano,
+   molino (harina), panadería (pan), mercado y despensa. ¿En qué paso se pierde o se frena, y por qué? Citá la regla.
+2. ¿Por qué se come el grano crudo antes de que llegue al molino? ¿Es una decisión del Decider (lo que tiene más cerca o
+   lo que más sacia) o es que el molino y la panadería casi nunca están listos y con gente en las aldeas emuladas?
+3. ¿La reserva del molino (`FoodReserve.held`) puede dejar a alguien con hambre teniendo grano a mano? ¿Y al revés: el
+   molino sin grano porque se lo comieron o se lo llevaron las cabras?
+4. ¿La trilla queda lejos? Los talleres solo traen insumos a `Storage.HAUL_MAX_M` (`Decider.near_pile`); la trilla no
+   tiene ese tope y el que trilla puede caminar mucho con las gavillas.
+5. ¿El trigo sembrado en otoño puede quedar sin cosechar o pisar el descanso del campo?
+
+**El informe:** `revision_gemini_fase_17.md`.
+
+---
+
+## FASE 18. El hierro: yacimientos, mina y horno de metales (auditoría número 2)
+
+**Por qué:** la cadena del hierro existe (7-dic) pero ninguna aldea emulada la usa, así que nadie la vio andar de punta
+a punta. Hoy el lingote solo se pide para el salón del concejo (ayuntamiento nivel 5: 4 lingotes); no hay herramientas
+que se gasten. Hay que saber si la cadena funciona y, aparte, qué le falta para tener sentido en el juego.
+**Qué:** `src/work/deposits.gd` (los yacimientos que se agotan: piedra, arcilla y hierro), `"mina_hierro"` y
+`"horno_metales"` en `Sites.BUILDINGS` (`src/work/sites.gd`), `src/work/crafts.gd` (el taller con `"con": "carbon"`), la
+carbonera (`src/work/charcoal.gd`), `src/work/town_hall.gd` (el nivel 5) y el almacén (`"almacena"`). La memoria
+`salmar-yacimientos-hierro`, si la ves en `.claude/memoria/`.
+**Preguntas:**
+1. ¿Se puede llegar a un lingote en una partida normal? Contá lo que hace falta: qué nivel del ayuntamiento desbloquea
+   cada edificio, cuánto mineral da una veta, cuánto carbón pide, cuántos trabajadores y cuántos días.
+2. ¿Qué pasa cuando la veta se agota: el minero queda parado diciendo por qué, la mina se puede demoler, el mineral
+   que quedó se puede usar?
+3. ¿El horno de metales puede quedarse sin carbón a mitad de un lingote, o comerse el carbón que las casas necesitan
+   para el invierno (la reserva de leña de las casas, `Market.PILE_FLOOR_FIREWOOD`)?
+4. Diseño, sin código: ¿para qué más podría servir el hierro sin facilitar el juego? (Herramientas que se gastan,
+   como en Farthest Frontier y Manor Lords; rejas de arado; clavos para las mejoras.) Para cada idea, el precio que
+   pediría y qué decisión le daría al jugador.
+
+**El informe:** `revision_gemini_fase_18.md`.
+
+---
+
+## FASE 19. El ayuntamiento y los niveles de las casas (auditoría número 2)
+
+**Por qué:** casi todo se desbloquea por el nivel del ayuntamiento (8-dic) y las casas suben de choza a casa con
+requisitos de variedad de comida. Nadie revisó si el camino completo se puede recorrer ni si hay algo que queda trabado.
+**Qué:** `src/work/town_hall.gd` (`LEVELS`: lo que pide cada nivel, sus requisitos y lo que desbloquea),
+`src/work/house_levels.gd` (los niveles de las casas, `requisitos`, `variedad`), la mejora en `src/work/sites.gd`
+(`"mejora"`, `level_of`), lo que muestran `src/ui/build_menu.gd`, `src/ui/toolbar.gd` y `src/ui/site_card.gd`
+(`store_grow_text` y la ficha del ayuntamiento), y el guardado del nivel.
+**Preguntas:**
+1. Para cada nivel del ayuntamiento: ¿lo que pide se puede conseguir con lo que desbloquearon los niveles anteriores?
+   (Un nivel que pide algo que solo se hace con un edificio del mismo nivel o de uno más alto traba la partida.)
+2. Lo mismo para las casas: ¿cada requisito de variedad se puede cubrir con las comidas que ya están desbloqueadas?
+3. ¿Qué pasa si después de subir de nivel deja de cumplirse un requisito (se mueren, se acaba una comida)? ¿Baja, se
+   queda o se traba algo?
+4. ¿La ficha y los menús dicen siempre qué falta para el nivel que sigue, y con las mismas cuentas que el código?
+5. Demoler o mejorar a mitad de obra: ¿se pierde lo entregado o queda una obra a medias que no se puede terminar?
+
+**El informe:** `revision_gemini_fase_19.md`.
+
+---
+
+## FASE 20. Las partidas largas: años 4 a 10 (auditoría número 2)
+
+**Por qué:** todas las corridas miran tres años (84 días). Nadie sabe si una aldea que llega viva al año 3 se estabiliza
+o colapsa después: los yacimientos y la pesca se agotan, el bosque se tala, la gente envejece y se muere de vieja, las
+familias crecen. Desde el 10-dic hay además una reserva de grano y la siembra del trigo en otoño.
+**Qué:** `tools/sondas/aldea.sh`, `tools/sondas/partida_emulada.gd` (el jugador emulado: qué construye y cuándo), y lo
+que la partida larga gasta y no repone: `Harvest` (la pesca y las matas, con su `left_in`), `Deposits`, la tala, la edad
+(`Person.born_for`, las muertes de viejo) y los nacimientos (`src/people/families_run.gd`).
+**Excepción a la regla 1, solo en esta fase:** podés correr `aldea.sh` en tu carpeta de `/tmp`, por ejemplo
+`SALMAR_TMP=/tmp/salmar_gemini SALMAR_AGENTE=gem_ tools/sondas/aldea.sh 168 muestra:314 muestra:4242` (seis años, dos
+semillas; 84 días con cuatro semillas tardan unos 14 minutos). Copia el árbol a `/tmp` y no toca el repo.
+**Preguntas:**
+1. Año por año (cada 28 días): gente, nacimientos, muertes y de qué, comida guardada, leña, lo que queda en las vetas, la
+   pesca y el bosque. ¿Se estabiliza, crece o colapsa? ¿En qué año y por qué?
+2. ¿Hay algo que se agota sin que nada lo reponga y que mata a la aldea tarde o temprano? ¿Es una regla del juego (se
+   discute con el usuario) o un error (se arregla)?
+3. ¿Hay algo que crece sin tope: listas, diccionarios, registros, pilas sueltas, cuerpos, nodos? Medí la memoria y los
+   cuadros por segundo a lo largo de la partida si podés.
+4. ¿Qué hace el jugador emulado mal en una partida larga (no repone casas, no planta, no mueve la leñera) y qué parte del
+   colapso es suya y no del juego? Eso se arregla en el jugador emulado.
+
+**El informe:** `revision_gemini_fase_20.md`.
+
+---
+
 ## Arte (aparte de las fases)
 
 Los modelos 3D y las animaciones también se los podemos dar. Ahí NO es solo lectura: trabaja en su propia rama.

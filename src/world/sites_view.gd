@@ -115,6 +115,7 @@ func _process(delta: float) -> void:
 			if shown_kind == "hierbas" and String(s.estado) == "lista": have = maxi(have, 1) if Healing.herbs_grow(GameClock.season_of(Clock.day)) else 0   # la huerta crece aunque la pila esté vacía; en invierno, pelada (aunque haya hierbas guardadas: el revisor)
 			show_levels(e.niveles, {shown_kind: have}, {shown_kind: full})
 		if e.has("smoke") and info_s.has("humo"): (e.smoke as CPUParticles3D).emitting = smokes(s, int(sites.staffed.get(int(id), 0)) > 0)   # el ahumadero y la carbonera (7-dic)
+		if bool(info_s.get("secadero", false)) and e.get("building") != null and String(s.estado) == "lista": _show_drying(e, s)   # el secadero (10-dic): lo colgado
 		if bool(info_s.get("carbonera", false)) and e.get("building") != null and String(s.estado) == "lista": _show_charcoal(e, s)   # la carbonera (7-dic): la etapa del montículo
 		if not Sites.is_home(s): continue
 		var lived := sites.lived(int(id))
@@ -475,6 +476,20 @@ static func dirt_texture() -> ImageTexture:
 static func smokes(s: Dictionary, staffed: bool) -> bool:
 	if bool(Sites.BUILDINGS.get(String(s.get("tipo", "")), {}).get("carbonera", false)): return String(s.get("estado", "")) == "lista" and Charcoal.smoking(s)
 	return int(s.get("combustible", 0)) > 0 and staffed
+
+## El secadero (10-dic, Drying): el pescado fresco o el seco colgado en los palos (los nodos Pescado_Fresco y Pescado_Seco
+## del modelo del lote 12 de Gemini). Si el modelo no los tiene (el de muestra), no toca nada.
+func _show_drying(e: Dictionary, s: Dictionary) -> void:
+	if not e.has("colgados"):
+		var found := {}
+		for k in ["fresco", "seco"]:
+			var n: Node3D = (e.building as Node3D).find_child("Pescado_" + k.capitalize(), true, false)
+			if n: found[k] = n
+		e["colgados"] = found
+	var want := Drying.stage(s)
+	if String(e.get("colgado", "")) == want: return
+	e["colgado"] = want
+	for k in e.colgados: (e.colgados[k] as Node3D).visible = k == want
 
 ## La carbonera (7-dic): muestra la etapa del montículo (Charcoal.stage: Etapa_vacia, _cono, _tapada, _abierta del
 ## modelo) y esconde las otras. Si el modelo no las tiene, no toca nada.

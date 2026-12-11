@@ -108,6 +108,7 @@ const FOODS := {
 	"carne": {"nombre": "carne", "uno": "un trozo de carne", "varios": "trozos de carne", "sacia": 50.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 3.0},   ## 12b: la del cazador (su pila es la de la cabaña); fresca se pudre en días
 	"carne_ahumada": {"nombre": "carne ahumada", "uno": "una tira de carne ahumada", "varios": "tiras de carne ahumada", "sacia": 50.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 60.0},   ## el ahumadero (7-dic): la carne que se pudría en días dura como el queso. PROPUESTO
 	"pescado_ahumado": {"nombre": "pescado ahumado", "uno": "un pescado ahumado", "varios": "pescados ahumados", "sacia": 40.0, "inicial": 0, "sed": 0.0, "lleno": 24, "campamento": false, "vida": 60.0},   ## el ahumadero (7-dic): sin sal, con leña. PROPUESTO
+	"pescado_seco": {"nombre": "pescado seco", "uno": "un pescado seco", "varios": "pescados secos", "sacia": 38.0, "inicial": 0, "sed": -6.0, "lleno": 24, "campamento": false, "vida": 180.0},   ## el secadero (10-dic, Drying): seco al viento, dura medio año (PROPUESTO)
 	"pan": {"nombre": "pan", "uno": "un pan", "varios": "panes", "sacia": 45.0, "inicial": 0, "sed": 2.0, "lleno": 24, "campamento": false, "vida": 8.0},   ## los talleres: de la panadería (su pila es la de ella); dura una semana
 	## Los animales de corral (7-dic, Livestock): los huevos del gallinero y la leche de las cabras (la quesería la
 	## hace queso, que dura). PROPUESTOS.

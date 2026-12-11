@@ -218,6 +218,9 @@ func step(delta: float) -> void:
 		sites.evaporate(delta / GameClock.SECONDS_PER_DAY_HOUR,
 			func(s: Dictionary) -> float: return PeopleBalance.salt_rate(day_now, air_c, w, float(ter.soil_at(s.pos.x, s.pos.z).get("salt", 1.0)) if ter else 1.0),
 			maxf(float(w.get("rain", 0.0)), float(w.get("snowfall", 0.0))))
+	if sites:   # el secadero (10-dic, Drying): el aire frío y seco seca lo colgado; la lluvia y el calor lo arruinan
+		var lost := sites.dry_racks(delta / GameClock.SECONDS_PER_DAY_HOUR, air_c, float(_weather.get("rain", 0.0)), float(_weather.get("gale", 0.0)))
+		if lost > 0 and stocks: stocks.spoil_elsewhere("pescado_fresco", lost)
 	if stocks:   # la comida que se pudre (11c): con el calor y la lluvia; bajo techo, la mitad (10a)
 		var rot_h := delta / GameClock.SECONDS_PER_DAY_HOUR
 		stocks.rot(rot_h, air_c, float(weather_state.wetness) if weather_state else 0.0)
@@ -829,6 +832,43 @@ func _run(p: Person, t: float) -> float:
 					stats["comida_animales"] = int(stats.get("comida_animales", 0)) + p.carry_n
 					p.carry = ""
 					p.carry_n = 0
+			sites.changed.emit(site_id)
+			_next(p)
+			return t - need
+		"secadero":   # el secadero (10-dic, Drying): cuelga el pescado fresco que trae o descuelga la tanda seca
+			var need: float = SaveGame.num(st, "s") - p.step_t
+			if t < need:
+				p.step_t += t
+				return 0.0
+			var site_id := SaveGame.whole(st, "obra", -1)
+			var s := sites.get_site(site_id) if sites else {}
+			if s.is_empty() or String(s.get("estado", "")) != "lista" or not bool(Sites.BUILDINGS[s.tipo].get("secadero", false)):
+				_fail(p)
+				return t - need
+			match SaveGame.text(st, "accion"):
+				"colgar":   # el pescado sale de la pila y queda en los palos (cuenta en `colgado`: Sites.stored_food)
+					if p.carry != "pescado_fresco" or Drying.phase(s) != "cargando":
+						_fail(p)   # lo que trae vuelve a la pila (en _drop)
+						return t - need
+					var put := mini(p.carry_n, Drying.LOAD - int(s.get("colgado", 0)))
+					s["colgado"] = int(s.get("colgado", 0)) + put
+					if p.carry_n - put > 0: stocks.put_back("pescado_fresco", p.carry_n - put, p.position)
+					p.carry = ""
+					p.carry_n = 0
+				"descolgar":   # lo colgado se vuelve pescado seco, en su pila (la conservación: fresco usado, seco producido)
+					if Drying.phase(s) != "seco":
+						_fail(p)
+						return t - need
+					var hung := int(s.get("colgado", 0))
+					var dried := Drying.yield_of(s)
+					var own := -1
+					for i in stocks.piles.size():
+						if int(stocks.piles[i].get("obra", -1)) == site_id and String(stocks.piles[i].tipo) == "pescado_seco": own = i
+					stocks.converted("pescado_fresco", hung, "pescado_seco", dried)
+					stocks.deposit_at(own, "pescado_seco", dried)
+					Drying.clear(s)
+					stats["crafted"] = int(stats.get("crafted", 0)) + dried
+					stats["hecho_secadero"] = int(stats.get("hecho_secadero", 0)) + dried
 			sites.changed.emit(site_id)
 			_next(p)
 			return t - need
@@ -2434,6 +2474,7 @@ static func _tool_of(st: Dictionary) -> String:
 		"taller": return String(st.get("herramienta", "martillo"))
 		"enterrar": return "pala"
 		"carbonera": return "pala"   # 7-dic: la pala de tapar la carbonera
+		"secadero": return ""   # 10-dic: cuelga con las manos
 		"apisonar": return "martillo" if int(st.get("nivel", 0)) >= 2 else "pala"   # el empedrado se asienta con el martillo (13c)
 		"pelear": return String(st.get("herramienta", "hacha"))
 	return "hacha"
@@ -3249,7 +3290,7 @@ func felt_of(p: Person) -> float:
 	var home: Dictionary = where.casa
 	var level_warm := HouseLevels.warmth(Sites.level_of(home)) if shelter == "casa" and not home.is_empty() else 0.0   # la casa que crece (5.23): más paredes, más abrigo
 	var st := p.current_step()
-	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral"]
+	var active: bool = p.walking or st.get("k") in ["trabajar", "construir", "entregar", "dejar", "tomar", "partir", "guardar", "rastrillar", "despensa", "llenar", "secadero", "salar", "guardar_sal", "campo", "trillar", "curtir", "llenar_tinas", "apisonar", "piedra_camino", "taller", "cargar_horno", "plantar", "carbonera", "corral"]
 	var t := level_warm + Climate.felt(air_c, shelter, _weather, p.traits, active)
 	var now_d := float(Clock.day) + Clock.hour / 24.0
 	t += Clothing.warmth(shelter, Clothing.wearing(p.coat_until, now_d), Clothing.wearing(p.tunic_until, now_d))   # el abrigo de piel (12e) o la ropa de lino (5.23)
@@ -3791,7 +3832,7 @@ func _unreachable_work(p: Person) -> bool:
 					Events.say("No llegan al campo%s: queda de lado un rato." % ("" if f.is_empty() else " (cerca de %d, %d)" % [int(f.pos.x), int(f.pos.z)]), "warning")
 				return true
 			# Los de la segunda línea son los que faltaban (fase 3 de Gemini, 8-dic: se hacían desde la otra orilla)
-			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno", "carbonera", "corral", "vigilar", "llenar_tinas", "curtir", "carnear", "huerta", "carretilla", "curar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
+			"entregar", "construir", "rastrillar", "salar", "guardar_sal", "trillar", "taller", "cargar_horno", "carbonera", "secadero", "corral", "vigilar", "llenar_tinas", "curtir", "carnear", "huerta", "carretilla", "curar":   # rastrillar: no llegan a los estanques; salar: a la mesa del saladero (partir es al lado del árbol recién talado: paso 11)
 				var id := SaveGame.whole(st, "obra", -1)
 				if sites and sites.mark_unreachable(id, until):
 					stats.unreachable_work = stats.get("unreachable_work", 0) + 1
@@ -3802,7 +3843,7 @@ func _unreachable_work(p: Person) -> bool:
 						Events.say("No llegan a la era %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					elif st.get("k") == "vigilar":   # la torre de vigía (revisión de Gemini, 8-dic: subía igual desde lejos)
 						Events.say("No llegan a la escalera %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
-					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno", "carbonera", "corral"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
+					elif st.get("k") in ["salar", "guardar_sal", "taller", "cargar_horno", "carbonera", "secadero", "corral"]:   # el saladero (11e; el revisor: no quedaba de lado nunca) y los talleres
 						Events.say("No llegan a la mesa %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")
 					else:
 						Events.say("No llegan a la obra %s: está encerrada o del otro lado del agua." % (Sites.named(s.tipo, "de") if not s.is_empty() else "?"), "warning")

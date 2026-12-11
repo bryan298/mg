@@ -142,6 +142,7 @@ static func inputs_of(s: Dictionary) -> Array:
 		kinds.append(String(info.sala.get("con", "")))
 	if info.get("granja", false): kinds.append("gavilla")
 	if info.get("cura", false): kinds.append("hierbas")
+	if info.get("secadero", false): kinds.append("pescado_fresco")   # 10-dic, Drying
 	if info.has("convierte"): kinds.append(String((info.convierte as Dictionary).get("de", "")))
 	if info.has("animales"): kinds.append(String((info.animales as Dictionary).get("come", "")))
 	if info.get("caza", false) or info.get("vigia", false):

@@ -227,6 +227,8 @@ static func _piles_now(stocks: Stocks, sites: Sites = null) -> Dictionary:
 			elif bool(Sites.BUILDINGS[s.tipo].get("carbonera", false)):
 				var load_n := int(round(float(s.get("carga", 0))))
 				if load_n > 0: out["leña"] = int(out.get("leña", 0)) + load_n
+			elif int(s.get("colgado", 0)) > 0:   # el pescado colgado del secadero (10-dic)
+				out["pescado_fresco"] = int(out.get("pescado_fresco", 0)) + int(s.colgado)
 	return out
 
 ## Lo que había al empezar la estación `i` (para la flechita): lo del último día de la estación de antes; en la primera

@@ -161,6 +161,13 @@ const BUILDINGS := {
 		"puestos": 1, "oficio": ["saladero", "saladera"], "oficios": "saladeros",
 		"sala": {"de": "pescado_fresco", "a": "pescado", "con": "sal"}, "mesa": Vector3(-0.7, 0.0, 2.0),
 		"pilas": [["pescado", Vector3(2.8, 0.0, -0.2)]], "solido": [3.6, 2.8]},
+	## El secadero de pescado al viento (10-dic, la primera de las fuentes nuevas: docs/FUENTES_COMIDA.md; Drying): bastidores
+	## de palos al aire, sin paredes ni techo (un lugar de trabajo, no una casa). El secador cuelga una tanda de pescado
+	## fresco y el tiempo lo seca: sin sal ni leña, pero bloquea el pescado dos días (Drying.DRY_H) y apuesta contra la lluvia y el calor.
+	## El modelo y la pila son de muestra (el puesto de pescado y la pila del salado) hasta el lote 12 de Gemini. PROPUESTOS.
+	"secadero": {"nombre": "secadero", "fem": false, "pide": {"madera": 4}, "trabajo": 40.0, "radio": 2.4, "constructores": 2,
+		"puestos": 1, "oficio": ["secador", "secadora"], "oficios": "secadores", "secadero": true, "mesa": Vector3(0.0, 0.0, 1.4),
+		"pilas": [["pescado_seco", Vector3(2.6, 0.0, -0.3)]], "solido": [3.4, 2.4], "modelo": "puesto_pescado", "armazon": "armazon_puesto"},
 	## El ahumadero (7-dic; docs/ALDEANOS.md 5.45; referencia docs/referencias/ahumadero/ahumadero_1.jpg; el modelo,
 	## tools/blender/salmar_ahumadero.py): un cobertizo abierto, no una casa (decisión del usuario). Como el de Farthest
 	## Frontier, ahuma carne y pescado fresco con leña (dos recetas: `recetas`, Crafts.recipes); lo ahumado dura como el
@@ -916,7 +923,7 @@ func food_coming(home: int) -> int:
 ## Toda la comida guardada en las despensas (para la cuenta de la conservación y los días que alcanza).
 func stored_food() -> int:
 	var n := 0
-	for s in sites: n += pantry_total(s)
+	for s in sites: n += pantry_total(s) + int(s.get("colgado", 0))   # y el pescado colgado en los secaderos (10-dic, Drying)
 	return n
 
 ## Lo que se pudre en las despensas: como al aire (PeopleBalance.rot_per_day) por HOME_ROT, de a una
@@ -1109,6 +1116,19 @@ func tend(hours: float, season: int) -> Array:
 			out.append([int(s.id), died])
 			changed.emit(int(s.id))
 	return out
+
+## El secadero (10-dic, Drying): pasan `hours` horas con este tiempo sobre lo colgado de cada uno. Devuelve los pescados
+## que se perdieron enteros (la tanda arruinada del todo), para contarlos como podridos.
+func dry_racks(hours: float, air_c: float, rain: float, gale: float) -> int:
+	if hours <= 0.0: return 0
+	var lost := 0
+	for s in sites:
+		if String(s.estado) != "lista" or not bool(BUILDINGS[s.tipo].get("secadero", false)) or int(s.get("colgado", 0)) <= 0: continue
+		var before := Drying.stage(s)
+		var dmg := floori(float(s.get("dano", 0.0)) * 4.0)
+		lost += Drying.tick(s, hours, air_c, rain, gale)
+		if Drying.stage(s) != before or floori(float(s.get("dano", 0.0)) * 4.0) != dmg: changed.emit(int(s.id))
+	return lost
 
 func evaporate(hours: float, rate_of: Callable, wash: float = 0.0) -> void:
 	if hours <= 0.0: return
@@ -1463,6 +1483,7 @@ static func demolish_yield(s: Dictionary, refund: float = DEMOLISH_REFUND) -> Di
 	var pantry := pantry_of(s)
 	for k in pantry:
 		if int(pantry[k]) > 0: back[k] = int(back.get(k, 0)) + int(pantry[k])
+	if int(s.get("colgado", 0)) > 0: back["pescado_fresco"] = int(back.get("pescado_fresco", 0)) + int(s.colgado)   # lo colgado del secadero (10-dic) vuelve
 	var wood := firewood_of(s) + (float(s.get("carga", 0)) if bool(BUILDINGS[s.tipo].get("carbonera", false)) else 0.0)
 	var coal := charcoal_of(s)
 	if int(floor(wood)) > 0: back["leña"] = int(back.get("leña", 0)) + int(floor(wood))
@@ -2361,6 +2382,7 @@ func save_state() -> Dictionary:
 		"abierto": bool(s.get("abierto", false)), "mercado_de": int(s.get("mercado_de", -1)), "rubro": String(s.get("rubro", "")), "lugar": int(s.get("lugar", -1)),
 		"cambia_a": String(s.get("cambia_a", "")), "cambia_dia": int(s.get("cambia_dia", -1)), "ocioso": int(s.get("ocioso", 0)), "no_cambia_hasta": int(s.get("no_cambia_hasta", -1)),
 		"receta": String(s.get("receta", "")),
+		"colgado": int(s.get("colgado", 0)), "secado": snappedf(float(s.get("secado", 0.0)), 0.001), "dano": snappedf(float(s.get("dano", 0.0)), 0.001),   # el secadero (10-dic)
 		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
 
 func load_state(d: Dictionary) -> void:
@@ -2447,6 +2469,10 @@ func load_state(d: Dictionary) -> void:
 			sites[sites.size() - 1]["producto"] = clampf(SaveGame.num(sd, "producto", 0.0), 0.0, float(int(sp.lote) * Livestock.PRODUCT_CAP))
 			sites[sites.size() - 1]["comedero"] = maxf(SaveGame.num(sd, "comedero", 0.0), 0.0)
 			sites[sites.size() - 1]["hambre"] = clampf(SaveGame.num(sd, "hambre", 0.0), 0.0, Livestock.STARVE_DAYS)
+		if bool(BUILDINGS[tipo].get("secadero", false)):   # el secadero (10-dic, Drying): lo colgado, cuánto se secó y cuánto se arruinó
+			sites[sites.size() - 1]["colgado"] = clampi(SaveGame.whole(sd, "colgado", 0), 0, Drying.LOAD)
+			if SaveGame.num(sd, "secado", 0.0) > 0.0: sites[sites.size() - 1]["secado"] = clampf(SaveGame.num(sd, "secado", 0.0), 0.0, 1.0)
+			if SaveGame.num(sd, "dano", 0.0) > 0.0: sites[sites.size() - 1]["dano"] = clampf(SaveGame.num(sd, "dano", 0.0), 0.0, 1.0)
 		if bool(BUILDINGS[tipo].get("carbonera", false)):   # la carbonera (7-dic): la leña apilada, hasta cuándo arde y si quedó abierta
 			sites[sites.size() - 1]["carga"] = clampi(SaveGame.whole(sd, "carga", 0), 0, Charcoal.LOAD)
 			if SaveGame.num(sd, "arde_hasta", -1.0) >= 0.0 and int(sites[sites.size() - 1].carga) > 0: sites[sites.size() - 1]["arde_hasta"] = SaveGame.num(sd, "arde_hasta")

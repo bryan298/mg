@@ -11,7 +11,7 @@ const BUILDING_ICONS := "res://assets/ui/buildings/%s.png"
 
 const SIZE: float = 66.0
 ## Qué icono de recurso tiene cada cosa del juego (los íconos son del pipeline viejo)
-const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "pescado": "salted_fish", "sal": "salt_sack", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "harina": "flour", "pan": "bread", "galleta": "biscuit", "queso": "cheese", "manzanas": "apple", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "agua": "water", "gavilla": "sheaf", "lino": "flax", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "tablones": "planks", "tejas": "tiles", "arcilla": "clay", "carbon": "charcoal", "huevos": "eggs", "leche": "milk", "mineral": "iron_ore", "lingote": "iron_ingot", "arco": "bow", "flechas": "arrows"}
+const ITEM_ICON := {"madera": "wood", "piedra": "stone", "bayas": "berries", "leña": "firewood", "pescado_fresco": "fish", "pescado": "salted_fish", "pescado_seco": "salted_fish", "sal": "salt_sack", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "harina": "flour", "pan": "bread", "galleta": "biscuit", "queso": "cheese", "manzanas": "apple", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "agua": "water", "gavilla": "sheaf", "lino": "flax", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "tablones": "planks", "tejas": "tiles", "arcilla": "clay", "carbon": "charcoal", "huevos": "eggs", "leche": "milk", "mineral": "iron_ore", "lingote": "iron_ingot", "arco": "bow", "flechas": "arrows"}
 
 var harvest_tool: HarvestTool = null
 var build_tool: BuildTool = null
@@ -128,8 +128,12 @@ const CARD_ICONS := "res://assets/ui/buildings/cards/%s.png"   ## el retrato cua
 
 ## El retrato cuadrado de una obra o, si todavía no tiene, su medallón (puro; la barra y la ficha del ayuntamiento).
 static func card_icon_path(tipo: String) -> String:
+	tipo = String(ICON_STAND_IN.get(tipo, tipo))
 	var path := CARD_ICONS % tipo
 	return path if ResourceLoader.exists(path) else BUILDING_ICONS % tipo
+
+## Edificios que muestran el ícono de otro mientras llega el suyo (10-dic: el lote 12 de Gemini, docs/CONTRATO_GEMINI.md).
+const ICON_STAND_IN := {"secadero": "saladero"}
 const CARD := Vector2(118, 164)
 const CARD_COLS: int = 4
 const CAT_SIZE: float = 62.0
@@ -513,8 +517,7 @@ func _build_tip() -> void:
 
 func _show_tip(tipo: String, card: Button) -> void:
 	_tip_card = card
-	var path := CARD_ICONS % tipo
-	if not ResourceLoader.exists(path): path = BUILDING_ICONS % tipo
+	var path := card_icon_path(tipo)
 	_tip_icon.texture = load(path) if ResourceLoader.exists(path) else null
 	_tip_name.text = _title(tipo)
 	_tip_text.text = BuildMenu.blurb(tipo)

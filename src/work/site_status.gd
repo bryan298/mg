@@ -73,6 +73,8 @@ static func missing_input(s: Dictionary, stocks: Stocks, sites: Sites = null) ->
 	if stocks == null: return false
 	var tipo := String(s.get("tipo", ""))
 	if Livestock.is_pen(tipo): return pen_missing(s, stocks, GameClock.season_of(Clock.day))
+	if bool(Sites.BUILDINGS.get(tipo, {}).get("secadero", false)):   # el secadero (10-dic): cargando y sin pescado fresco en ninguna pila
+		return Drying.phase(s) == "cargando" and stocks.pile_of("pescado_fresco", s.get("pos", Vector3.ZERO)) < 0
 	if not Crafts.is_craft(tipo): return false
 	var whys: Array = []
 	for rc in Crafts.chosen(s):

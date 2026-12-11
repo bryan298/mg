@@ -67,15 +67,38 @@ El jugador emulado no las construye, así que `aldea.sh` no las prueba: lo que v
   - con helada fuerte no avanza.
 - **Precio y decisión:** no gasta sal ni leña, pero bloquea el pescado tres días, pierde la sexta parte y apuesta contra
   el tiempo. Es la tercera forma de guardar el pescado (saladero: verano seco y sal; ahumadero: leña; secadero: frío seco).
-- **Números PROPUESTOS:**
+- **Números (los eligió el usuario el 10-dic, entre variantes medidas con el clima del juego):**
 
   | | |
   |---|---|
-  | Obra | 4 madera, 1 puesto |
+  | Obra | 4 madera, 1 puesto, ayuntamiento nivel 2 |
   | Tanda | 12 pescados frescos → 10 pescados secos |
-  | Secado | 3 días entre 0 y 10 °C sin lluvia; +30 % con viento |
-  | Daño | −25 % de la tanda por cada 6 h de lluvia (> 0.3) o aire > 12 °C |
+  | Secado | 48 h entre 0 y 12 °C sin lluvia; +30 % con viento |
+  | Daño | −25 % de la tanda por cada 6 h de lluvia (≥ 0.3) o aire > 16 °C |
+  | Cuelga | solo con aire ≤ 12 °C y sin lluvia (con calor o lluvia, el secador espera) |
   | `pescado_seco` | sacia 38, sed −6, vida 180 días |
+
+- **Por qué no los del plan:** con 72 h, 0–10 °C y daño sobre 12 °C daba 8 secos por año. Las tardes de primavera y otoño
+  pasan los 12 °C (medias 11 y 9 con ±5 por día) y el invierno dura 7 días. Medido con `tools/sondas/medir_secadero.gd`
+  (el clima real, hora por hora, 4 semillas × 3 años, secador ideal que siempre tiene pescado):
+
+  | Estación | Horas que seca | Horas que arruinan | Tandas por año | Secos por año |
+  |---|---:|---:|---:|---:|
+  | Primavera | 58 % | 14 % | 1,9 | 14,4 |
+  | Verano | 8 % | 59 % | 0,5 | 0,8 |
+  | Otoño | 61 % | 9 % | 1,8 | 9,0 |
+  | Invierno | 45 % | 0 % | 1,3 | 12,0 |
+  | **Año** | | | **5,5** | **36,2** |
+
+  36 secos por año son unos 18 días-persona de comida guardada, y unos 33 frescos se pierden por el tiempo. Un pescador
+  saca unos 290 frescos por año (tabla A.3 de Gemini): el secadero guarda un octavo de eso. No facilita: es una forma
+  de guardar pescado sin sal ni leña, lenta y que apuesta contra la lluvia.
+- **Hecho (10-dic):** `src/work/drying.gd` (puro), el edificio, el trabajo en el Decider y PeopleSim, el tiempo por hora
+  (`Sites.dry_racks`), el guardado, la ficha, los carteles y la vista (`Pescado_Fresco`/`Pescado_Seco` del modelo).
+  Pruebas: `test/unit/test_secadero.gd`. Sonda con fotos: `tools/sondas/sonda_secadero.gd`.
+- **Falta:** el modelo y el ícono (lote 12 de Gemini; hasta entonces, el puesto de pescado y el ícono del saladero) y la
+  pila del pescado seco en el granero (no tiene lugar libre: el índice de cada pila es su id, así que va al final cuando
+  llegue el modelo).
 
 ## 2. Marisqueo con la marea
 

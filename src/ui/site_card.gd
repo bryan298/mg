@@ -29,7 +29,7 @@ var _store_bar: ProgressBar = null  ## y su barra (docs/referencias/almacen/alma
 ## El ícono de cada comida del granero (10c)
 const STORE_ICON := {"leña": "firewood", "tablones": "planks", "tejas": "tiles", "piel": "hide", "abrigo": "leather", "tela": "cloth", "ropa": "clothes", "zapatos": "shoes", "pan": "bread", "carbon": "charcoal", "lingote": "iron_ingot",
 	"madera": "wood", "piedra": "stone", "harina": "flour", "sal": "salt_sack", "arcilla": "clay", "mineral": "iron_ore", "arco": "bow", "flechas": "arrows"}   ## lo del almacén (como la barra de abajo); el depósito y lo nuevo (la tanda de almacenes)
-const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
+const FOOD_ICON := {"galleta": "biscuit", "pescado": "salted_fish", "pescado_seco": "salted_fish", "queso": "cheese", "manzanas": "apple", "bayas": "berries", "pescado_fresco": "fish", "nabo": "turnip", "habas": "bean_pod", "grano": "grain_sack", "gavilla": "sheaf", "lino": "flax", "carne": "raw_meat", "carne_ahumada": "smoked_meat", "pescado_ahumado": "smoked_fish", "piel": "hide", "hierbas": "herbs", "abrigo": "leather", "huevos": "eggs", "leche": "milk"}
 ## La granja (la siembra, panel 3 de docs/referencias/fase11/siembra_6_interfaz.jpg): las semillas
 ## guardadas, una fila por cultivo con su ícono; las gavillas que esperan la era; trazar un campo.
 const SEED_ICON := {"trigo": "sheaf", "nabo": "turnip", "habas": "bean_pod", "lino": "flax"}
@@ -270,7 +270,7 @@ func _refresh() -> void:
 	_status_line.text = "⚠ " + st_words if st_words != "" else ""
 	_status_line.visible = st_words != ""
 	_name.text = (HouseLevels.title(Sites.level_of(s)) if String(s.tipo) == "choza" and done else (TownHall.title(Sites.level_of(s)) if String(s.tipo) == TownHall.TIPO and done else String(info.nombre))).to_upper()   # la casa y el ayuntamiento, por su nivel
-	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) in ["choza", TownHall.TIPO] else String(s.tipo))   # la casa y el ayuntamiento, el de su nivel
+	var path := Toolbar.BUILDING_ICONS % (Sites.model_for(s) if String(s.tipo) in ["choza", TownHall.TIPO] else String(Toolbar.ICON_STAND_IN.get(String(s.tipo), s.tipo)))   # la casa y el ayuntamiento, el de su nivel
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
 	var items: Array = []
 	var lines: PackedStringArray = []
@@ -844,6 +844,10 @@ func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 				var ini := int(sites.deposits.list[yi].inicial) if yi >= 0 and yi < sites.deposits.list.size() else int(Deposits.KINDS[yt].inicial)
 				lines.append(Deposits.left_text(yt, sites.deposits.left_for(s), ini))
 			_zone_text.text = "\n".join(lines)
+		elif info.get("secadero", false):   # el secadero (10-dic, Drying): en qué está la tanda y qué le hace el tiempo
+			var wd: Dictionary = weather_now.call() if weather_now.is_valid() else {}
+			_zone_text.text = Drying.state_text(s, air_now.call() if air_now.is_valid() else 10.0, float(wd.get("rain", 0.0))) if String(s.estado) == "lista" else "Seca el pescado al viento frío, sin sal ni leña: %d frescos dan %d secos en %d días de aire frío y seco. La lluvia y el calor lo arruinan en los palos." % [Drying.LOAD, Drying.yield_of({"colgado": Drying.LOAD}), roundi(Drying.DRY_H / 24.0)]
+			if String(s.estado) == "lista" and Drying.phase(s) == "cargando" and int(free.get("pescado_fresco", 0)) <= 0: _zone_text.text += "\nNo hay pescado fresco en ninguna pila: espera que el pescador traiga."
 		elif info.get("carbonera", false):   # la carbonera (7-dic): en qué está el montículo y si hay leña
 			var state := Charcoal.state_text(s, float(Clock.day) * 24.0 + Clock.hour) if String(s.estado) == "lista" else "Hace carbón con leña: dos atados dan una bolsa, que calienta una casa como dos atados."
 			_zone_text.text = state + ("" if int(free.get("leña", 0)) > 0 or int(s.get("carga", 0)) >= Charcoal.LOAD else "\nNo hay leña en ninguna pila: espera que la leñera traiga.")
