@@ -186,10 +186,11 @@ const BUILDINGS := {
 	## el modelo, tools/blender/salmar_cabras.py; las cabras, salmar_cabra.py): la cerca de travesaños con el alero de
 	## atrás y la mesa del queso en una esquina. Las cabras vienen con el edificio (Livestock) y dan leche de la
 	## primavera al otoño; la cabrera las ordeña (`ordene`) y hace queso con sal en la mesa (`taller`: la sal se guarda
-	## adentro como la leña del horno). En invierno comen gavillas del comedero. Números PROPUESTOS.
+	## adentro como la leña del horno). En invierno comen grano del comedero (10-dic, decisión del usuario: antes gavillas,
+	## que se pudrían en la reserva antes del invierno; 1 grano = media gavilla). Números PROPUESTOS.
 	"corral_cabras": {"nombre": "corral de cabras", "fem": false, "pide": {"madera": 6}, "trabajo": 50.0, "radio": 3.2, "constructores": 2,
 		"puestos": 1, "oficio": ["cabrero", "cabrera"], "oficios": "cabreros", "mesa": Vector3(2.03, 0.0, 1.71),
-		"animales": {"especie": "cabra", "inicial": 4, "da": "leche", "por_dia": 0.75, "lote": 3, "come": "gavilla", "come_por_dia": 0.5,
+		"animales": {"especie": "cabra", "inicial": 4, "da": "leche", "por_dia": 0.75, "lote": 3, "come": "grano", "come_por_dia": 1.0,
 			"patio": [-2.7, -1.47, 1.14, 2.2], "comedero": Vector3(-2.0, 0.0, -1.52), "ordene": Vector3(-0.15, 0.0, 0.55), "puerta": Vector3(-0.95, 0.0, 2.5), "que": "ordeña las cabras"},
 		"taller": {"de": "leche", "n_de": 4, "a": "queso", "n_a": 2, "s": 45.0, "que": "cuaja la leche y prensa el queso", "va": "va a buscar la leche", "con": "sal", "n_con": 1, "fuego": "la quesería"},
 		"pilas": [["leche", Vector3(3.85, 0.0, 1.95), Vector3(1.0, 0.0, 0.0)], ["queso", Vector3(3.85, 0.0, 0.95), Vector3(1.0, 0.0, 0.0)]],   # afuera de la cerca de la derecha, junto a la quesería

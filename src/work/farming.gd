@@ -195,7 +195,7 @@ static func expected_yield(f: Dictionary, soil: float, now: float) -> Dictionary
 	return {"previsto": int(round(base * k)), "base": int(round(base)), "razones": reasons, "cultivo": crop}
 
 ## Cierra el año de la rotación: anota lo que hubo (para el cansancio) y pasa al año siguiente.
-static func finish_year(f: Dictionary, what: String) -> void:
+static func finish_year(f: Dictionary, what: String, season: int = -1) -> void:
 	(f.history as Array).append(what)
 	while (f.history as Array).size() > 6: (f.history as Array).pop_front()
 	f.slot = (int(f.slot) + 1) % maxi((f.plan as Array).size(), 1)
@@ -206,7 +206,14 @@ static func finish_year(f: Dictionary, what: String) -> void:
 	f.health = 1.0
 	f.ripe_at = -1.0
 	f.erase("early")
-	f.rest = true   # el que sigue espera a la primavera
+	# El que sigue espera a la primavera, salvo uno de otoño (el trigo): ese se siembra el mismo otoño y es la cosecha del
+	# año que viene, como el trigo de invierno de Manor Lords (H16-04 de la fase 16 de Gemini, decisión del usuario del
+	# 10-dic). Antes esperaba la primavera y el campo perdía un año entero: con nabo → habas → trigo, el año 3 no daba nada.
+	var nxt := planned(f)
+	f.rest = not (PeopleBalance.CROPS.has(nxt) and int(PeopleBalance.CROPS[nxt].siembra) == 2)
+	# ...salvo que lo cosechado ya fuera de otoño y se cosechara en otoño ("cosechar ya" al trigo recién sembrado): ese
+	# otoño ya dio su cultivo (el revisor: trigo tras trigo se podía repetir en el mismo otoño)
+	if season == 2 and PeopleBalance.CROPS.has(what) and int(PeopleBalance.CROPS[what].siembra) == 2: f.rest = true
 
 ## Cosecha `cells` celdas (puro): cuánto sale de esa franja (su parte del rinde previsto, con todo lo
 ## que le pasó), cuánto se aparta para semilla y, si con esta franja se terminó, cierra el año.
@@ -221,7 +228,7 @@ static func harvest_cells(f: Dictionary, cells: int, soil: float, now: float) ->
 	var n := int(round(total * float(f.work))) - int(round(total * before))
 	var seed := mini(int(round(float(n) * PeopleBalance.SEED_KEEP)), n)
 	var done := float(f.work) >= 0.9999
-	if done: finish_year(f, crop)
+	if done: finish_year(f, crop, GameClock.season_of(int(floor(now))))
 	return {"cultivo": crop, "da": String(c.get("da", "")), "n": n, "semilla": seed, "terminado": done, "suelo": float(c.get("suelo", 0.0))}
 
 ## Un año de barbecho termina (al empezar la primavera): el suelo se repone y la rotación avanza.

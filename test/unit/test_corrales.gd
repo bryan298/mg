@@ -1,7 +1,7 @@
 extends GutTest
 ## Los animales de corral (7-dic, pedido del usuario; Livestock): el gallinero y el corral de cabras con su quesería.
 ## Las gallinas ponen y las cabras dan leche de la primavera al otoño; en invierno no dan y comen del comedero (grano y
-## gavillas); sin comer se van muriendo de a una. Los animales vienen con el edificio (un solo lugar: initial_flock).
+## grano: 10-dic, antes ellas gavillas); sin comer se van muriendo de a una. Los animales vienen con el edificio (un solo lugar: initial_flock).
 ## La leche se vuelve queso con sal en la mesa del corral: lo que llega al invierno es el queso.
 
 func _adult(pp: People, at: Vector3) -> Person:
@@ -77,10 +77,10 @@ func test_que_le_toca_al_que_los_atiende() -> void:
 	assert_eq(Livestock.feed_trip(g, 10), 4, "de a cuatro")
 	assert_eq(Livestock.task(g, 3, 0, 0), "", "en invierno, sin grano en las pilas, nada")
 	assert_eq(Livestock.wait_why(g, 3, 0, 0), "no hay grano para las gallinas")
-	var c := {"tipo": "corral_cabras", "producto": 0.0, "comedero": 6.0}
+	var c := {"tipo": "corral_cabras", "producto": 0.0, "comedero": 12.0}   # las cabras comen grano (10-dic): 4 × 1 × 3 días
 	assert_eq(Livestock.wait_why(c, 3, 0, 10), "en invierno las cabras no dan", "con el comedero lleno")
 	assert_string_contains(Livestock.state_text(c, 3), "4 cabras")
-	assert_string_contains(Livestock.state_text(c, 3), "Comedero: 6 de 6 (gavillas de trigo)")
+	assert_string_contains(Livestock.state_text(c, 3), "Comedero: 12 de 12 (grano)")
 	# En el Decider: el gallinero junta los huevos; en invierno, el grano al comedero
 	var st := _stocks(Vector3.ZERO, {"grano": 10})
 	var s := Sites.new()

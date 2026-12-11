@@ -262,8 +262,9 @@ func _ready() -> void:
 	Events.world_ready.connect(func(): update_status())
 	Clock.hour_changed.connect(func(_h: int): _check_waiting())   # los que esperan casa en la carpa (7-dic), de hora en hora
 	Clock.hour_changed.connect(func(_h: int): _deliver_gear())   # los arcos del naufragio a la primera cabaña del cazador (7-dic)
-	Clock.hour_changed.connect(func(_h: int): _update_reserve())   # la reserva de grano y gavillas (FoodReserve, 10-dic)
+	Clock.hour_changed.connect(func(_h: int): _update_reserve())   # la reserva de grano (FoodReserve, 10-dic): el comedero cambia lo que falta
 	Events.world_ready.connect(func(): _update_reserve())
+	sites.changed.connect(func(_id: int): _update_reserve())   # un molino, una panadería o un corral que se termina o se demuele (el revisor)
 	Clock.day_changed.connect(func(_d: int): _rebalance_markets())   # el mercado por área (5.51): los puestos sin nada cambian de rubro
 	Clock.day_changed.connect(func(_d: int): _finish_torn_down())   # una desarmada que no tenía dónde dejar lo suyo (8-dic): se vuelve a probar cada día
 	Clock.day_changed.connect(func(d: int):   # el libro de cuentas: el día que terminó (no con la portada: el reloj quieto)
@@ -1054,10 +1055,12 @@ func _on_site_changed(id: int) -> void:
 ## Los arcos y las flechas del naufragio (7-dic, Archery): a la primera cabaña del cazador terminada, a sus pilas; si no
 ## hay, a la arquería (8-dic: la torre de vigía y la arquería vienen juntas con la casa comunal, y el vigía los busca ahí).
 ## De hora en hora (así también la reciben las partidas de antes de la arquería, que ya tenían la cabaña).
-## La reserva de la aldea (FoodReserve, 10-dic): el grano del molino y de las gallinas y las gavillas de las cabras, que
-## la gente no come, el mercader no lleva y la granja no trilla. Cada hora, con las obras de ahora.
+## La reserva de la aldea (FoodReserve, 10-dic): lo que no se come (con molino, todo el grano) y el invierno de los
+## animales de corral, que tampoco muele el molino. Cada hora, con las obras de ahora.
 func _update_reserve() -> void:
-	if stocks and sites: stocks.held_back = FoodReserve.held(sites.sites)
+	if stocks and sites:
+		stocks.held_back = FoodReserve.held(sites.sites)
+		stocks.feed_back = FoodReserve.feed(sites.sites)
 
 func _deliver_gear() -> void:
 	if stocks == null or sites == null: return

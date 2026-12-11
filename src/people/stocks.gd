@@ -29,7 +29,8 @@ var spoiled := {}                  ## tipo → raciones que se pudrieron (paso 1
 var spoiled_items := {}            ## tipo → lo que se pudrió que no es comida (las gavillas): aparte, para no tocar la cuenta de la comida
 var seeds := {}                    ## cultivo → semilla (la siembra): las del naufragio y lo que la granja aparta de cada cosecha
 var gear_stash := {}               ## 7-dic (Archery): los arcos y las flechas del naufragio que todavía están en los baúles
-var held_back := {}                ## 10-dic (FoodReserve): tipo → lo que la gente no come, el mercader no lleva y la granja no trilla (el grano del molino y de las gallinas, las gavillas de las cabras); lo pone Main cada hora, no se guarda
+var held_back := {}                ## 10-dic (FoodReserve.held): tipo → lo que la gente no come ni el mercader lleva (con molino, todo el grano; si no, el de los animales); lo pone Main cada hora, no se guarda
+var feed_back := {}                ## 10-dic (FoodReserve.feed): tipo → el invierno de los animales de corral, que tampoco muele el molino
 var _rot_news := {}                ## tipo → las que se pudrieron desde el último aviso (se guarda: el aviso de esa noche las cuenta)
 ## tipo → lo que volvió de una mano sin ninguna pila abierta de su tipo (la del único gallinero, demolido: fase 5 de
 ## Gemini, 8-dic; antes caía en la pila 0 y los huevos se volvían galletas). Se guarda y entra en la primera pila de
@@ -130,11 +131,19 @@ func available(famine: bool = false) -> Array:
 	return out
 
 ## Lo libre de `kind` en todas sus pilas, menos la reserva de la aldea (held_back): lo que se puede comer, llevar al
-## mercado o trillar (FoodReserve). El molino y los corrales no lo miran: sacan de la reserva.
+## mercado o trillar (FoodReserve). Los corrales no lo miran: sacan de la reserva.
 func spare(kind: String) -> int:
+	return maxi(free_total(kind) - int(held_back.get(kind, 0)), 0)
+
+## Lo libre de `kind` que puede usar un taller: sin lo de los animales para el invierno (feed_back). El molino.
+func craft_spare(kind: String) -> int:
+	return maxi(free_total(kind) - int(feed_back.get(kind, 0)), 0)
+
+## Lo libre de `kind` en todas sus pilas, sin ninguna reserva.
+func free_total(kind: String) -> int:
 	var n := 0
 	for i in piles.size(): if String(piles[i].tipo) == kind: n += free_of(i)
-	return maxi(n - int(held_back.get(kind, 0)), 0)
+	return n
 
 ## Cualquier cosa → libres (todas sus pilas): lo que se puede llevar a una obra. `owner`: como en free_of (lo que ve
 ## un taller para su receta, con su propio piso: la ficha del corral de cabras).
@@ -374,17 +383,6 @@ func total() -> int:
 		if is_food(p.tipo): n += int(p.n)
 	return n
 
-## Las raciones que la gente puede comer: total() menos la reserva de la aldea (held_back: el grano del molino y de las
-## gallinas). Para los días que alcanza y para la regla de la emulación "murió de hambre con raciones en las pilas".
-func edible_total() -> int:
-	var n := total()
-	for k in held_back:
-		if not is_food(String(k)): continue
-		var have := 0
-		for p in piles: if String(p.tipo) == String(k): have += int(p.n)
-		n -= mini(int(held_back[k]), have)
-	return maxi(n, 0)
-
 ## La comida que se cosechó (bayas): para la cuenta de la conservación.
 func produced_food() -> int:
 	var n := 0
@@ -574,7 +572,7 @@ static func camp_warning(days_piles: float, campers: int, stored: int) -> String
 func days_left(people: int, stored: int = 0) -> float:
 	if people <= 0: return INF
 	var per_day := PeopleBalance.SATIETY_PER_HOUR * 24.0 / 37.0   # una ración sacia ~37 en promedio
-	return float(edible_total() + stored) / (per_day * people)   # sin la reserva (FoodReserve): esa no se come
+	return float(total() + stored) / (per_day * people)   # con la reserva: sin otra cosa, también se come (FoodReserve)
 
 ## El aviso del día (puro): "" si alcanza para más de tres días; si no, cuánto queda; y cuando
 ## se acaba, que se acabó (conseguir comida llega con el paso 9: recolectar, cazar, pescar).

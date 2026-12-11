@@ -15,13 +15,27 @@ func _stocks(fill: Dictionary) -> Stocks:
 	return st
 
 func test_lo_que_guarda_cada_obra() -> void:
-	var sites := [{"tipo": "molino", "estado": "lista"}, {"tipo": "gallinero", "estado": "lista"},
-		{"tipo": "corral_cabras", "estado": "lista", "comedero": 2.0}, {"tipo": "molino", "estado": "obra"}]
-	var h := FoodReserve.held(sites)
+	var pens := [{"tipo": "gallinero", "estado": "lista"}, {"tipo": "corral_cabras", "estado": "lista", "comedero": 2.0}]
 	var hens := int(ceil(float(Livestock.initial_flock("gallinero")) * float(Livestock.info("gallinero").come_por_dia) * GameClock.DAYS_PER_SEASON))
 	var goats := int(ceil(float(Livestock.initial_flock("corral_cabras")) * float(Livestock.info("corral_cabras").come_por_dia) * GameClock.DAYS_PER_SEASON)) - 2
-	assert_eq(int(h.get("grano", 0)), FoodReserve.MILL_KEEP + hens, "el molino terminado y el invierno de las gallinas (el molino en obra, no)")
-	assert_eq(int(h.get(String(Livestock.info("corral_cabras").come), 0)), goats, "el invierno de las cabras, menos lo que tienen en el comedero")
+	assert_eq(String(Livestock.info("corral_cabras").come), "grano", "las cabras comen grano (decisión del usuario, 10-dic)")
+	assert_eq(FoodReserve.feed(pens), {"grano": hens + goats}, "el invierno de las gallinas y de las cabras, menos su comedero")
+	assert_eq(FoodReserve.held(pens), FoodReserve.feed(pens), "sin molino, no se come lo de los animales")
+	var mill := {"tipo": "molino", "estado": "lista"}
+	var bakery := {"tipo": "panaderia", "estado": "lista"}
+	assert_eq(int(FoodReserve.held(pens + [mill, bakery]).grano), FoodReserve.ALL, "con molino y panadería terminados, todo el grano es del molino")
+	assert_eq(int(FoodReserve.held(pens + [mill]).grano), hens + goats, "sin panadería no hay pan: el grano sigue siendo comida (el revisor)")
+	assert_eq(int(FoodReserve.held(pens + [{"tipo": "molino", "estado": "obra"}, bakery]).grano), hens + goats, "con el molino en obra, todavía no")
+
+func test_el_molino_no_muele_lo_de_los_animales() -> void:
+	var st := _stocks({"grano": 38})
+	st.feed_back = {"grano": 37}
+	assert_eq(st.craft_spare("grano"), 1)
+	var mill := {"id": 50, "tipo": "molino", "pos": Vector3(12, 0, 0)}
+	var rc: Dictionary = Crafts.recipes("molino")[0]
+	assert_true(String(Decider.craft_try(rc, mill, st).why).contains("de los animales"), "1 de sobra: no llega a una tanda (pide 2)")
+	st.feed_back = {"grano": 30}
+	assert_eq(String(Decider.craft_try(rc, mill, st).why), "", "con 8 de sobra, muele")
 
 func test_sin_animales_no_se_guarda_para_ellos() -> void:
 	assert_eq(FoodReserve.held([{"tipo": "gallinero", "estado": "lista", "animales": 0}]), {})
@@ -49,14 +63,6 @@ func test_el_mercader_no_lleva_la_reserva() -> void:
 	assert_eq(int(Market.supply(st).verduras), 0, "el grano reservado no cuenta para los puestos")
 	assert_eq(Market.food_choices({"tipo": "puesto", "rubro": "verduras", "pos": Vector3.ZERO}, st), [], "ni se lo lleva")
 
-func test_las_gavillas_de_las_cabras_no_se_trillan() -> void:
-	var st := _stocks({"gavilla": 12})
-	assert_true(Decider.threshes(st), "sin corrales, se trilla todo")
-	st.held_back = {"gavilla": 14}
-	assert_false(Decider.threshes(st), "las 12 son de las cabras: no se trillan")
-	st.held_back = {"gavilla": 4}
-	assert_true(Decider.threshes(st), "las que pasan de la reserva, sí")
-
 func test_el_mercader_respeta_la_reserva_a_medias() -> void:
 	var st := _stocks({"grano": 30})
 	st.held_back = {"grano": 20}
@@ -64,17 +70,11 @@ func test_el_mercader_respeta_la_reserva_a_medias() -> void:
 	var ch := Market.food_choices({"tipo": "puesto", "rubro": "verduras", "pos": Vector3.ZERO}, st)
 	assert_true(ch.is_empty() or ch == ["grano"])
 
-func test_con_hambre_y_nada_mas_se_come_la_reserva() -> void:
-	var st := _stocks({"grano": 10})
-	st.held_back = {"grano": 10}
-	assert_eq(Decider.nearest_food(st, Vector3.ZERO), "", "sin hambre fuerte, el grano es del molino")
-	assert_eq(Decider.nearest_food(st, Vector3.ZERO, {}, true), "grano", "en el hambre se come (el revisor: si no, se morían al lado del grano)")
-
-func test_los_dias_que_alcanza_no_cuentan_la_reserva() -> void:
-	var st := _stocks({"grano": 20, "nabo": 10})
-	assert_eq(st.edible_total(), 30)
-	st.held_back = {"grano": 20}
-	assert_eq(st.edible_total(), 10, "el grano del molino no alimenta a nadie: la emulación no lo cuenta como raciones a mano")
-	assert_eq(st.total(), 30, "las pilas siguen teniendo todo (la cuenta de la comida no cambia)")
-	st.held_back = {"grano": 50}
-	assert_eq(st.edible_total(), 10, "la reserva no resta más de lo que hay")
+func test_sin_otra_cosa_la_reserva_es_lo_ultimo_que_se_come() -> void:
+	var st := _stocks({"grano": 10, "nabo": 4})
+	st.held_back = {"grano": FoodReserve.ALL}
+	assert_eq(Decider.nearest_food(st, Vector3.ZERO), "nabo", "con otra cosa, el grano es del molino")
+	assert_eq(Decider.last_resort_food(st, Vector3.ZERO, {}, "nabo"), "nabo")
+	st.piles[1].n = 0
+	assert_eq(Decider.nearest_food(st, Vector3.ZERO), "")
+	assert_eq(Decider.last_resort_food(st, Vector3.ZERO, {}, ""), "grano", "sin nada más, se come con cualquier hambre (el revisor: si no, oscilaban en 25 al lado del grano)")

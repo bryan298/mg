@@ -94,8 +94,10 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 	# con 167 raciones en las pilas yendo cinco horas a buscar bayas, que eran lo que menos había comido)
 	if stocks and Needs.value(p, Needs.SATIETY) < PeopleBalance.URGENT:
 		var near := nearest_food(stocks, from, ctx)
-		if near == "" and food == "": near = nearest_food(stocks, from, ctx, true)   # sin otra cosa, la reserva del molino y los animales (FoodReserve): en el hambre se come
 		if near != "": food = near
+	# Sin ninguna otra cosa, la reserva (el grano del molino, lo de los animales: FoodReserve) es lo último que se come, con
+	# cualquier hambre (el revisor del 10-dic: solo con hambre fuerte, la gente oscilaba en 25 al lado del grano)
+	food = last_resort_food(stocks, from, ctx, food)
 	var eat_home := false
 	if not pantry.is_empty():
 		var pile_i := food_pile(stocks, food, from, ctx) if food != "" else -1
@@ -237,8 +239,7 @@ static func choose(p: Person, ctx: Dictionary) -> Dictionary:
 			if farm_job.is_empty():
 				thresh_pile = stocks.pile_of("gavilla", job_site.pos)
 				if thresh_pile >= 0 and ctx_sites and ctx_sites.blocked(int(job_site.id), now): thresh_pile = -1
-				if thresh_pile >= 0 and not threshes(stocks): thresh_pile = -2   # las gavillas de las cabras para el invierno (FoodReserve, 10-dic)
-			idle_why = "" if not farm_job.is_empty() or thresh_pile >= 0 else (KEEP_SHEAVES_WHY if thresh_pile == -2 else farm_wait(fields, job_site, season, stocks))
+			idle_why = "" if not farm_job.is_empty() or thresh_pile >= 0 else farm_wait(fields, job_site, season, stocks)
 			scores["oficio" if idle_why == "" else "puesto"] = JOB_SCORE if idle_why == "" else JOB_IDLE_SCORE
 		elif info.has("sala"):   # el saladero (11e): sala el pescado fresco con la sal que guarda adentro
 			salt_left = Sites.salt_for_fish(job_site)
@@ -1458,6 +1459,9 @@ static func craft_try(rc: Dictionary, job_site: Dictionary, stocks: Stocks, ok: 
 	# Lo que esperan las obras no lo toma (10-dic, decisión del usuario: el aserradero se llevaba la madera de la choza a
 	# medio hacer; solo cuenta lo que nadie reservó, así que el peón que la iba a buscar la encontraba en tablones)
 	if why == "" and sites and Crafts.needs_input(rc) and works_need(sites, String(rc.de), now, risky) > 0 and works_left(stocks, sites, String(rc.de), int(job_site.id), now, risky) < int(rc.get("n_de", 1)): why = works_why(String(rc.de))
+	# Lo de los animales para el invierno no lo usa (FoodReserve.feed, 10-dic): el molino no muele el grano de las gallinas y las cabras
+	if why == "" and stocks and Crafts.needs_input(rc) and stocks.feed_back.has(String(rc.de)) and stocks.craft_spare(String(rc.de)) < int(rc.get("n_de", 1)):
+		why = FEED_KEPT_WHY % String(Stocks.catalog(String(rc.de)).get("nombre", rc.de))
 	var falta := why != "" and stocks != null
 	# La pila que para esta persona quedó de lado (pile_ok, el veto por persona): no la manda ahí (fase 13 de Gemini, el
 	# caso de Delfina: con la comida vetada, comer valía 0 y el oficio la mandaba igual a buscar grano a la pila vetada)
@@ -2028,9 +2032,11 @@ static func _best(scores: Dictionary, rng: RandomNumberGenerator) -> String:
 static func _watch_plan(site: Dictionary, p: Person, what: String) -> Array:
 	return [Plan.go_to(Watchtower.ladder(site), "va a la torre de vigía"), Plan.watch(int(site.id), Watchtower.top(site), p.rng.randf_range(Watchtower.SHIFT_S.x, Watchtower.SHIFT_S.y), what)]
 
-## ¿Trilla la granja? (puro con las pilas): si quedan gavillas además de las que la aldea guarda para el invierno de
-## sus cabras (FoodReserve, 10-dic; H16-06). Si no, espera y lo dice (KEEP_SHEAVES_WHY: antes decía que los campos
-## esperaban su estación, el revisor).
-const KEEP_SHEAVES_WHY := "las gavillas que quedan son para las cabras en invierno"
-static func threshes(stocks: Stocks) -> bool:
-	return stocks != null and stocks.spare("gavilla") > 0
+## Por qué el molino no muele (FoodReserve.feed): lo que queda es de los animales para el invierno.
+const FEED_KEPT_WHY := "el %s que queda es de los animales para el invierno"
+
+## Lo último que se come (puro con las pilas): sin ninguna otra cosa (`food` vacío), la reserva de la aldea (el grano del
+## molino, lo de los animales: FoodReserve), con cualquier hambre. Si hay otra cosa, esa (`food`).
+static func last_resort_food(stocks: Stocks, from: Vector3, ctx: Dictionary, food: String) -> String:
+	if stocks == null or food != "": return food
+	return nearest_food(stocks, from, ctx, true)

@@ -65,6 +65,14 @@ primera tanda 158/31 · cierre de la auditoría 1 143/22. La pausa de
     - **La caza:** la cabaña tuvo cazador 10 a 15 días de 84 y nadie esperó por falta de arco. Lo que corta la caza en
       los años 2 y 3 es que el jugador emulado no la atiende (los cupos), no el arco: Gemini se equivocó en la causa,
       aunque el arco atrapado era real.
+  - **Las tres decisiones del usuario** (10-dic, la noche): el trigo se siembra el mismo otoño, las cabras comen grano y,
+    con molino, el grano es del molino. Mirar: el pan que sale y si alcanza, el hambre de los que ya no comen grano
+    crudo (sobre todo si falta leña para la panadería) y si las cabras pasan el invierno.
+    - **Medido el 10-dic a la noche:** 0/30/26/35 = 91 personas.
+      - La 314 y la 4242 quedan igual. Pan en la 4242: 42 contra 36.
+      - La 1234 pierde una familia en casas sin leña en los tres últimos días: la aldea se quedó sin leña, con 990
+        raciones a mano. La panadería hizo solo 3 panes más, así que no lo explica. Puede ser que la partida se desvió.
+      - **Mirar en la próxima corrida:** la leña al final del año 3 en la 1234.
   - el jugador emulado no mejora graneros ni elige recetas ni apaga lo que guarda un almacén (no lo sabe hacer): esas
     tres cosas solo se prueban en las pruebas y jugando.
 

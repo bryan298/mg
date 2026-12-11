@@ -38,8 +38,8 @@ func test_el_cartel_del_corral_dice_lo_que_falta() -> void:
 	var nosalt := _stocks()
 	_pile(nosalt, "leche", 3)
 	assert_true(SiteStatus.pen_missing(c, nosalt, 0), "sin sal para el queso: sí le falta")
-	assert_true(SiteStatus.pen_missing(c, st, 3), "en invierno, sin gavillas y el comedero vacío: le falta la comida")
-	_pile(st, "gavilla", 6)
+	assert_true(SiteStatus.pen_missing(c, st, 3), "en invierno, sin grano y el comedero vacío: le falta la comida")
+	_pile(st, "grano", 6)   # las cabras comen grano (10-dic)
 	assert_false(SiteStatus.pen_missing(c, st, 3))
 
 ## H16-07 (b): el gallinero y el corral con la leche elegida también se llenan (el cartel y el aviso de puesto lleno).
@@ -76,3 +76,26 @@ func test_las_hierbas_mojadas_no_prometen_granero() -> void:
 	assert_eq(Stocks.wet_shelter("hierbas"), "", "las de la curandera no las mueve nadie: no se promete el granero")
 	assert_eq(Stocks.wet_shelter("harina"), "granero", "lo demás, como siempre")
 	assert_false(Stocks.wet_words("hierbas", 2, Stocks.wet_shelter("hierbas")).contains("granero"))
+
+## H16-04 (decisión del usuario, 10-dic): el trigo que sigue a un cultivo de primavera se siembra ese mismo otoño.
+func test_el_trigo_se_siembra_el_otono_de_la_cosecha() -> void:
+	var f := Farming.new_quad(1, [Vector3(0, 0, 0), Vector3(12, 0, 0), Vector3(12, 0, 12), Vector3(0, 0, 12)])
+	f.plan = ["nabo", "habas", "trigo"]
+	f.slot = 1
+	Farming.finish_year(f, "habas")   # se cosecharon las habas en verano
+	assert_eq(Farming.planned(f), "trigo")
+	assert_false(bool(f.rest), "el trigo no espera la primavera")
+	assert_eq(Farming.next_task(f, 1, 99.0), "arar", "en verano ya se ara para el trigo")
+	f.stage = "arado"
+	assert_eq(Farming.next_task(f, 2, 99.0), "sembrar", "y en otoño se siembra")
+	Farming.finish_year(f, "trigo")   # el verano siguiente: el que sigue es el nabo, de primavera
+	assert_true(bool(f.rest), "el nabo sí espera la primavera: un cultivo por año")
+	assert_eq(Farming.next_task(f, 2, 99.0), "")
+
+func test_una_cosecha_temprana_de_otono_no_deja_sembrar_otra_vez() -> void:
+	var f := Farming.new_quad(2, [Vector3(0, 0, 0), Vector3(12, 0, 0), Vector3(12, 0, 12), Vector3(0, 0, 12)])
+	f.plan = ["trigo", "trigo"]
+	Farming.finish_year(f, "trigo", 1)
+	assert_false(bool(f.rest), "trigo cosechado en verano: el que sigue se siembra este otoño")
+	Farming.finish_year(f, "trigo", 2)
+	assert_true(bool(f.rest), "trigo recién sembrado cosechado ya en otoño: este otoño ya dio su cultivo (el revisor)")

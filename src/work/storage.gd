@@ -127,7 +127,7 @@ static func input_users(sites: Sites) -> Dictionary:
 	return out
 
 ## Lo que usa como insumo un edificio (puro): sus recetas (la elegida en la ficha, 10-dic), la piel del curtidor, la leña
-## de la carbonera, lo del saladero y (la tanda de almacenes) la gavilla de la granja y las cabras, las hierbas de la
+## de la carbonera, lo del saladero y (la tanda de almacenes) la gavilla de la granja, lo que comen los animales, las hierbas de la
 ## curandera, los troncos de la leñera y los arcos y las flechas del cazador y del vigía.
 static func inputs_of(s: Dictionary) -> Array:
 	var info: Dictionary = Sites.BUILDINGS.get(String(s.get("tipo", "")), {})

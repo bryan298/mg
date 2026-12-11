@@ -5,7 +5,8 @@ extends RefCounted
 ## las gallinas dan huevos y las cabras leche, que la cabrera hace queso con sal (la receta de la quesería es un
 ## taller más: `Sites.BUILDINGS.corral_cabras.taller`). Como los de verdad, las gallinas casi no ponen y las cabras
 ## se secan en invierno: lo que llega al invierno es el queso, la leche del verano guardada. En invierno comen lo que
-## se les lleva al comedero (grano las gallinas, gavillas las cabras); sin comer, se van muriendo de a una.
+## se les lleva al comedero (grano, las gallinas y las cabras: 10-dic, antes ellas comían gavillas); sin comer, se van
+## muriendo de a una.
 ##
 ## De dónde salen los animales se decide en UN solo lugar (`initial_flock`): hoy vienen con el edificio; cuando
 ## haya dinero, se compran (decisión del usuario, 7-dic: "como Manor Lords"). Por ahora no se reproducen.

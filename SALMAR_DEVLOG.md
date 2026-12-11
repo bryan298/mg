@@ -5004,6 +5004,20 @@ y el contrato en `docs/CONTRATO_GEMINI.md`. Se integraron en la rama `gemini-ald
 - **Las cinco fuentes nuevas:** el plan está en `docs/FUENTES_COMIDA.md`, el arte es el lote 12 de Gemini y los prompts
   de referencia están en `docs/referencias/prompt_fuentes_comida.md`. Van una por vez: secadero, marisqueo, nasas,
   huerta y cerdos.
+- **Tres decisiones del usuario, después de la emulación:**
+  - **El trigo se siembra el mismo otoño** en que se cosecha el cultivo de primavera (`Farming.finish_year`). Sigue siendo
+    una cosecha por año, como el trigo de invierno de Manor Lords. Farthest Frontier mete varios por año: eso facilitaba.
+  - **Las cabras comen grano** (1 por día, PROPUESTO: 1 grano = media gavilla). Las gavillas guardadas para ellas se
+    pudrían a la mitad antes del invierno, y con una cosecha chica no se trillaba nada.
+  - **Con molino y panadería terminados, el grano es del molino:** el pan rinde 69 % más que el grano. La reserva quedó
+    en dos partes: lo que no se come (`FoodReserve.held`) y el invierno de los animales (`FoodReserve.feed`), que ni el
+    molino muele.
+  - **Lo que corrigió el revisor:**
+    - Con el molino solo, sin panadería que hiciera el pan, el grano dejaba de ser comida.
+    - Solo se comía con hambre urgente, así que la gente oscilaba en 25 al lado del grano.
+    - Ahora la reserva es **lo último que se come** (`Decider.last_resort_food`): sin ninguna otra cosa, con cualquier
+      hambre.
+    - Por eso los días de comida y la regla de la emulación vuelven a contar todo.
 
 ## Lo que sigue
 

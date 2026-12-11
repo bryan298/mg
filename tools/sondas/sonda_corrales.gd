@@ -3,7 +3,7 @@ const Reloj = preload("res://tools/sondas/reloj_sonda.gd")   ## reloj real, o de
 ## El gallinero y el corral de cabras en el juego (7-dic; Livestock; referencias docs/referencias/animales/
 ## gallinero_1.jpg y cabras_1.jpg): terminados junto al campamento, cada uno con quien lo atiende. Las gallinas y las
 ## cabras se ven en su patio (tantas como tiene el corral); el gallinero junta los huevos y la cabrera ordeña y hace
-## queso con sal. En invierno no dan: les llevan grano y gavillas al comedero; sin comida, se muere una y se ve una
+## queso con sal. En invierno no dan: les llevan grano al comedero (las cabras también: 10-dic); sin comida, se muere una y se ve una
 ## menos. Fotos: el gallinero con sus gallinas, el corral ordeñando, el invierno.
 ## (Sin tipos del juego ni autoloads directos: docs/ARQUITECTURA.md, regla 8.)
 ## Uso: Godot --path . --audio-driver Dummy --resolution 1600x900 -s tools/sondas/sonda_corrales.gd -- semilla=1234
@@ -134,22 +134,22 @@ func _process(_d: float) -> bool:
 			_check("el gallinero juntó los huevos", _made("huevos") >= 4, "juntó %d · en su pila %d · en las manos %d · comidos %d" % [_made("huevos"), _own(hens, "huevos"), _carrying(["huevos"]), int(m.stocks.eaten.get("huevos", 0))])
 			_check("la cabrera ordeñó", int(m.stocks.produced.get("leche", 0)) >= 6, "%d" % int(m.stocks.produced.get("leche", 0)))
 			_check("e hizo queso con sal", _made("queso") >= 2 and _salt_used() >= 1, "queso %d (en su pila %d), sal %d" % [_made("queso"), _own(goats, "queso"), _salt_used()])
-			# El invierno: no dan y comen del comedero; con grano y gavillas a mano, se los llevan
+			# El invierno: no dan y comen del comedero; con grano a mano, se lo llevan (a las cabras también, 10-dic)
 			clock.day = int(clock.day) - (int(clock.day) % 28) + 22
 			clock.hour = 10.0
 			m.atmosphere.apply_hour(10.0)
 			_loose_pile("grano", 12, m.sites.get_site(hens).pos + Basis(Vector3.UP, float(m.sites.get_site(hens).yaw)) * Vector3(-4.5, 0.0, 3.0))
-			_loose_pile("gavilla", 12, gs.pos + Basis(Vector3.UP, float(gs.yaw)) * Vector3(-5.0, 0.0, 3.5))
+			_loose_pile("grano", 30, gs.pos + Basis(Vector3.UP, float(gs.yaw)) * Vector3(-5.0, 0.0, 3.5))
 			m.people_sim.jobs_dirty = true
 			clock.running = true
 			_next()
 		3:
 			# Y que nadie siga llevando: el que va con grano en la mano lo echa igual al comedero después de vaciar las
 			# pilas (un grano les dura 16 h y les baja el hambre: con eso no se moría ninguna)
-			if (float(m.sites.get_site(hens).get("comedero", 0.0)) < 1.0 or float(m.sites.get_site(goats).get("comedero", 0.0)) < 1.0 or _carrying(["grano", "gavilla"]) > 0) and _wait(120000): return false
+			if (float(m.sites.get_site(hens).get("comedero", 0.0)) < 1.0 or float(m.sites.get_site(goats).get("comedero", 0.0)) < 1.0 or _carrying(["grano"]) > 0) and _wait(120000): return false
 			clock.running = false
 			_check("en invierno les llevaron grano a las gallinas", float(m.sites.get_site(hens).get("comedero", 0.0)) >= 1.0, str(m.sites.get_site(hens).get("comedero", 0.0)))
-			_check("y gavillas a las cabras", float(m.sites.get_site(goats).get("comedero", 0.0)) >= 1.0, str(m.sites.get_site(goats).get("comedero", 0.0)))
+			_check("y grano a las cabras", float(m.sites.get_site(goats).get("comedero", 0.0)) >= 1.0, str(m.sites.get_site(goats).get("comedero", 0.0)))
 			# Sin comida (ni en las pilas, ni en las manos, ni en el comedero) y con hambre juntada, se muere una y se ve una menos
 			for p in m.stocks.piles: if String(p.tipo) in ["grano", "gavilla"]: p.n = 0
 			var hs = m.sites.get_site(hens)
