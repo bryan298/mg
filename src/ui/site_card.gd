@@ -296,7 +296,7 @@ func _refresh() -> void:
 	_portrait.texture = load(path) if ResourceLoader.exists(path) else null
 	var scene := CardSkin.scene(String(s.tipo)) if done else null   # la escena pintada (10-dic, el diseño A): arriba, en lugar del medallón; en obra, el medallón y lo que falta
 	_banner.texture = scene
-	_banner.visible = scene != null
+	_banner_frame.visible = scene != null
 	_portrait.visible = scene == null
 	var items: Array = []
 	var lines: PackedStringArray = []
@@ -464,14 +464,7 @@ func _build(world: Node3D) -> void:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	body.add_child(box)
-	_banner = TextureRect.new()   # la escena pintada del edificio (10-dic, el diseño A; CardSkin.scene)
-	_banner.name = "Escena"
-	_banner.custom_minimum_size = Vector2(0, 112)
-	_banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_banner.visible = false
-	box.add_child(_banner)
+	_build_banner(holder, head)
 	_status_line = Label.new()   # el porqué del cartel sobre el edificio (el revisor: el ícono solo no decía nada)
 	_status_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_line.add_theme_color_override("font_color", UIStyle.INK_RED)
@@ -1830,6 +1823,81 @@ func _build_work(box: VBoxContainer) -> void:
 
 const TAB_TITLES := ["General", "Trabajadores", "Avanzado"]
 var _banner: TextureRect = null
+var _banner_frame: PanelContainer = null
+const BANNER_H := 124.0                          ## el alto de la escena (la ventana del marco)
+const BANNER_WOOD := Color(0.27, 0.17, 0.09)     ## el marco: la madera oscura de la viga
+const BANNER_GOLD := Color(0.80, 0.63, 0.34, 0.85)   ## el filete claro por dentro del marco
+
+## La escena pintada del edificio (10-dic, el diseño A de Gemini). El usuario: "la pegaste encima sin gracia". En la
+## referencia la escena es una ventana del marco de madera: va entre la viga del título y el pergamino, de borde a
+## borde, enmarcada en madera con un filete claro, con la sombra de la viga arriba y los bordes oscurecidos, como un
+## grabado en su marco. Queda fuera del scroll: es la cara de la ficha, no se desliza.
+func _build_banner(holder: VBoxContainer, head: Control) -> void:
+	_banner_frame = PanelContainer.new()
+	_banner_frame.name = "MarcoEscena"
+	var wood := StyleBoxFlat.new()
+	wood.bg_color = BANNER_WOOD
+	wood.content_margin_left = 6
+	wood.content_margin_right = 6
+	wood.content_margin_top = 10   # la viga se monta encima (separación −6 del holder y z_index 1)
+	wood.content_margin_bottom = 11   # el pergamino se monta 6 px encima (la separación del holder): quedan 5 de madera
+	wood.corner_radius_bottom_left = 4
+	wood.corner_radius_bottom_right = 4
+	wood.shadow_color = Color(0.0, 0.0, 0.0, 0.30)
+	wood.shadow_size = 3
+	wood.shadow_offset = Vector2(0, 2)
+	_banner_frame.add_theme_stylebox_override("panel", wood)
+	_banner_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_frame.visible = false
+	holder.add_child(_banner_frame)
+	holder.move_child(_banner_frame, head.get_index() + 1)
+	var win := Control.new()   # la ventana: recorta la escena y lo que se dibuja encima
+	win.custom_minimum_size = Vector2(0, BANNER_H)
+	win.clip_contents = true
+	win.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner_frame.add_child(win)
+	_banner = TextureRect.new()
+	_banner.name = "Escena"
+	_banner.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_banner.modulate = Color(1.0, 0.96, 0.88)   # un poco más cálida: el papel blanco de la pintura contra el pergamino
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win.add_child(_banner)
+	win.add_child(_banner_shade(true))    # la sombra de la viga arriba y el borde de abajo
+	win.add_child(_banner_shade(false))   # los costados, un poco más oscuros (viñeta)
+	var line := Panel.new()   # el filete claro por dentro del marco
+	var sb := StyleBoxFlat.new()
+	sb.draw_center = false
+	sb.border_color = BANNER_GOLD
+	sb.set_border_width_all(1)
+	line.add_theme_stylebox_override("panel", sb)
+	line.set_anchors_preset(Control.PRESET_FULL_RECT)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	win.add_child(line)
+
+## Una capa de sombra sobre la escena (puro de dibujo): `vertical` = la viga arriba y el pie abajo; si no, los costados.
+static func _banner_shade(vertical: bool) -> TextureRect:
+	var g := Gradient.new()
+	if vertical:
+		g.offsets = PackedFloat32Array([0.0, 0.22, 0.78, 1.0])
+		g.colors = PackedColorArray([Color(0.10, 0.06, 0.02, 0.55), Color(0.10, 0.06, 0.02, 0.0), Color(0.10, 0.06, 0.02, 0.0), Color(0.10, 0.06, 0.02, 0.35)])
+	else:
+		g.offsets = PackedFloat32Array([0.0, 0.10, 0.90, 1.0])
+		g.colors = PackedColorArray([Color(0.10, 0.06, 0.02, 0.35), Color(0.10, 0.06, 0.02, 0.0), Color(0.10, 0.06, 0.02, 0.0), Color(0.10, 0.06, 0.02, 0.35)])
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 8 if vertical else 64
+	tex.height = 64 if vertical else 8
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(0, 1) if vertical else Vector2(1, 0)
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_SCALE
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return tr
 var _piles_box: VBoxContainer = null
 var _piles_sig := ""
 var _tab_bar: HBoxContainer = null
