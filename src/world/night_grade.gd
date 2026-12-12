@@ -56,7 +56,8 @@ static func lut_layers(n: float, size: int = LUT_SIZE) -> Array[Image]:
 		var k := 0
 		for g in size:
 			for r in size:
-				var c := grade(Color((r + 0.5) / size, (g + 0.5) / size, (b + 0.5) / size), n)
+				# Primero la corrección del día (DayGrade: el lima, la paja limón y el rosa, apagados), después la noche
+				var c := grade(DayGrade.grade(Color((r + 0.5) / size, (g + 0.5) / size, (b + 0.5) / size)), n)
 				bytes[k] = int(round(c.r * 255.0)); bytes[k + 1] = int(round(c.g * 255.0)); bytes[k + 2] = int(round(c.b * 255.0))
 				k += 3
 		layers.append(Image.create_from_data(size, size, false, Image.FORMAT_RGB8, bytes))

@@ -71,6 +71,9 @@ var _foot_ok: StandardMaterial3D = null
 var _foot_bad: StandardMaterial3D = null
 var _zone: ZoneRing = null         ## la zona de trabajo de un edificio de oficio, al ubicarlo (paso 9.3)
 var _reach2: ZoneRing = null       ## el segundo círculo del granero al ponerlo: hasta dónde busca lo que se pudre (la tanda de almacenes)
+var _marks_c := Vector3.INF        ## dónde se buscaron los medallones de la zona del fantasma (se rehacen si se movió)
+var _marks_tipo := ""
+var _marks_cache: Array = []
 ## El cementerio (11.5·4b) se traza: se aprieta en una esquina, se arrastra y se suelta (como el
 ## rectángulo de un campo); R lo gira. Se ajusta a la grilla de tumbas (Cemetery.grid_for).
 var trace_anchor := Vector3.INF
@@ -151,6 +154,7 @@ var wall_tool = null               ## la empalizada y el portón se trazan con s
 var market_tool = null             ## y el mercado (7-dic, MarketTool)
 
 func set_active(on: bool, what: String = "") -> void:
+	_marks_c = Vector3.INF   # los medallones de la zona se vuelven a buscar
 	if on and sites and sites.build_locked(what if what != "" else tipo) != "":   # el ayuntamiento no lo deja todavía (8-dic): lo dice y no se prende
 		Events.say(sites.build_locked(what if what != "" else tipo), "warning")
 		return
@@ -694,7 +698,12 @@ func _process(_delta: float) -> void:
 			work_at = c
 			if wildlife: marks = SiteCard.prey_marks(wildlife, c, float(info.zona))
 		elif harvest:
-			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
+			if c != _marks_c or tipo != _marks_tipo:   # los medallones, solo si la zona se movió (12-dic: buscar cada cuadro no hace falta)
+				_marks_c = c
+				_marks_tipo = tipo
+				_marks_cache = []
+				for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day): _marks_cache.append([harvest.mark_pos(id), harvest.nodes[id].tipo])
+			marks = _marks_cache
 		_zone.show_at(c, float(info.zona), terrain, valid, marks)
 	elif info.get("mercado", false):   # el puesto (10·4c): su radio y un canasto sobre cada casa que va a abastecer
 		var c := at.snapped(Vector3.ONE * 0.5)

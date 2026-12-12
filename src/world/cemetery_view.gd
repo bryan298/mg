@@ -114,6 +114,9 @@ func refresh(id: int) -> void:
 		for part in ["Fosa", "Fresca", "Asentada"]:
 			var node: Node3D = n.find_child(part, true, false)
 			if node: node.visible = part == String(g[1])
+	# Terminado, el muro y la tranquera envejecen (12-dic, BuildingAge)
+	if done: BuildingAge.track("cementerio_%d" % id, BuildingAge.dress(root), BuildingAge.born_of(s))
+	else: BuildingAge.untrack("cementerio_%d" % id)
 
 ## Qué lados ya tienen el muro entero con `built` tramos levantados (puro): [izquierdo, fondo, derecho, frente].
 static func walled_sides(pieces: Array, built: int) -> Array:

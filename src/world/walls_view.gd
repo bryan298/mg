@@ -92,6 +92,9 @@ func refresh(id: int) -> void:
 		for i in mods.size():
 			if i < int(st.tramos): _piece("empalizada_tramo", root, mods[i][0], yaw, float(mods[i][1]))
 			elif st.zanja: _piece("armazon_empalizada", root, mods[i][0], yaw, float(mods[i][1]))
+	# Terminado, envejece (12-dic, BuildingAge)
+	if done: BuildingAge.track("muro_%d" % id, BuildingAge.dress(root), BuildingAge.born_of(s))
+	else: BuildingAge.untrack("muro_%d" % id)
 	if done and not _loading: _refresh_posts()
 
 ## Una pieza: a lo largo del tramo, estirada en su X, al suelo que tiene debajo.
@@ -111,7 +114,14 @@ func _refresh_posts() -> void:
 	if key == _posts_key: return
 	_posts_key = key
 	for c in _posts.get_children(): c.queue_free()
-	for q in spots: _piece("empalizada_poste", _posts, q, 0.0, 1.0)
+	var posts: Array = []
+	for q in spots:
+		var n := _piece("empalizada_poste", _posts, q, 0.0, 1.0)
+		if n: posts.append_array(BuildingAge.dress(n))
+	var born: float = NAN   # los postes, tan viejos como el tramo terminado más viejo
+	for w in sites.sites:
+		if Walls.is_wall(String(w.tipo)) and String(w.estado) == "lista" and w.has("lista_dia") and (is_nan(born) or float(w.lista_dia) < born): born = float(w.lista_dia)
+	BuildingAge.track("postes_empalizada", posts, born)
 
 ## Las hojas: se abren si alguien está por pasar (a OPEN_M), hacia adentro (−Z del portón), y se cierran solas.
 func _process(delta: float) -> void:

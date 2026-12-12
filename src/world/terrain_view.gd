@@ -30,7 +30,9 @@ func build(t: TerrainData, seed: int = 0) -> void:
 	material = ShaderMaterial.new()
 	material.shader = SHADER
 	material.set_shader_parameter("sea_level", t.sea_level)
-	material.set_shader_parameter("noise_tex", noise_texture(101, false))
+	var noise := noise_texture(101, false)
+	material.set_shader_parameter("noise_tex", noise)
+	RenderingServer.global_shader_parameter_set("global_age_noise", noise)   # el mismo ruido para lo construido que envejece (aging.gdshaderinc)
 	var nz := TerrainPalette.noises(seed)   # el mismo ruido que el pasto
 	_patch = nz[0]
 	_dry = nz[1]
@@ -68,9 +70,16 @@ func _chunk_mesh(t: TerrainData, i0: int, j0: int) -> MeshInstance3D:
 			hmax = maxf(hmax, v.y)
 	if hmax < IslandGenerator.DEEP_FLOOR + 0.5:
 		return null   # mar hondo y parejo: el agua lo pinta igual sin fondo (ver water.gdshader)
+	# La normal suave de cada vértice (12-dic): la de la pendiente con los vecinos de la malla entera (sin costuras entre
+	# trozos). El shader la mezcla con la de cara: cerca de la aldea las facetas se ven suaves
+	var soft := {}
+	for j in range(j0, j1 + 1):
+		for i in range(i0, i1 + 1):
+			soft[pts[(j - j0) * w + (i - i0)]] = _soft_normal(i, j)
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()
+	var cust := PackedByteArray()   # CUSTOM0 (12-dic): rgb el color de la cara sin bosque (sRGB), a 255 si la cara está bajo el agua
 	for j in range(j1 - j0):
 		for i in range(i1 - i0):
 			var a := pts[j * w + i]
@@ -79,11 +88,11 @@ func _chunk_mesh(t: TerrainData, i0: int, j0: int) -> MeshInstance3D:
 			var d := pts[(j + 1) * w + i + 1]
 			# Diagonal alternada: el relieve no se ve "peinado" en una dirección
 			if (i + i0 + j + j0) % 2 == 0:
-				_tri(t, verts, norms, cols, a, b, d, i + i0, j + j0, 0)
-				_tri(t, verts, norms, cols, a, d, c, i + i0, j + j0, 1)
+				_tri(t, verts, norms, cols, cust, a, b, d, i + i0, j + j0, 0)
+				_tri(t, verts, norms, cols, cust, a, d, c, i + i0, j + j0, 1)
 			else:
-				_tri(t, verts, norms, cols, a, b, c, i + i0, j + j0, 0)
-				_tri(t, verts, norms, cols, b, d, c, i + i0, j + j0, 1)
+				_tri(t, verts, norms, cols, cust, a, b, c, i + i0, j + j0, 0)
+				_tri(t, verts, norms, cols, cust, b, d, c, i + i0, j + j0, 1)
 	var arr := []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -99,8 +108,15 @@ func _chunk_mesh(t: TerrainData, i0: int, j0: int) -> MeshInstance3D:
 		uv2[k + 1] = uv2[k]
 		uv2[k + 2] = uv2[k]
 	arr[Mesh.ARRAY_TEX_UV2] = uv2
+	var uv := PackedVector2Array()   # la normal suave (x, z; la y sale de ahí: siempre mira arriba)
+	uv.resize(verts.size())
+	for k in verts.size():
+		var sn: Vector3 = soft.get(verts[k], Vector3.UP)
+		uv[k] = Vector2(sn.x, sn.z)
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_CUSTOM0] = cust
 	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], {}, Mesh.ARRAY_CUSTOM_RGBA8_UNORM << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(verts)
 	var cs := CollisionShape3D.new()
@@ -116,19 +132,40 @@ func _chunk_mesh(t: TerrainData, i0: int, j0: int) -> MeshInstance3D:
 	triangle_count += verts.size() / 3
 	return mi
 
+## La normal suave del vértice (i, j): la de la pendiente con sus cuatro vecinos de la malla (la misma en los dos trozos
+## que lo comparten).
+func _soft_normal(i: int, j: int) -> Vector3:
+	var nn := data.facets.n
+	var l := vertex_at(maxi(i - 1, 0), j)
+	var r := vertex_at(mini(i + 1, nn), j)
+	var u := vertex_at(i, maxi(j - 1, 0))
+	var d := vertex_at(i, mini(j + 1, nn))
+	var nrm := (d - u).cross(r - l).normalized()
+	if nrm.y < 0.0: nrm = -nrm
+	return nrm
+
 ## Un triángulo con su normal de cara y su color plano. El orden de los vértices es el
 ## que Godot toma como cara de frente (horario visto desde arriba).
-func _tri(t: TerrainData, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray,
+func _tri(t: TerrainData, verts: PackedVector3Array, norms: PackedVector3Array, cols: PackedColorArray, cust: PackedByteArray,
 		a: Vector3, b: Vector3, c: Vector3, i: int, j: int, k: int) -> void:
 	var n := (c - a).cross(b - a).normalized()
 	if n.y < 0.0: n = -n
 	var m := (a + b + c) / 3.0
 	var slope := rad_to_deg(acos(clampf(n.y, -1.0, 1.0)))
 	var lake := t.layer_at("lake", m.x, m.z)
-	var col := TerrainPalette.face_color(m.y - t.sea_level, slope,
-		t.layer_at("forest", m.x, m.z), t.layer_at("cliff", m.x, m.z), VegetationPlanner.BEACH_H,
-		_patch.get_noise_2d(m.x, m.z), _dry.get_noise_2d(m.x, m.z), _hash(i, j, 3 + k),
-		lake, t.water_level_at(m.x, m.z) - m.y if lake > 0.0 else -99.0)
+	var forest := t.layer_at("forest", m.x, m.z)
+	var cliff := t.layer_at("cliff", m.x, m.z)
+	var patch := _patch.get_noise_2d(m.x, m.z)
+	var dry := _dry.get_noise_2d(m.x, m.z)
+	var rnd := _hash(i, j, 3 + k)
+	var lake_depth := t.water_level_at(m.x, m.z) - m.y if lake > 0.0 else -99.0
+	var gw := t.layer_at("groundwater", m.x, m.z)
+	var col := TerrainPalette.face_color(m.y - t.sea_level, slope, forest, cliff, VegetationPlanner.BEACH_H, patch, dry, rnd, lake, lake_depth, gw)
+	# La misma cara sin el bosque (el pasto que vuelve donde se taló, 12-dic) y si está bajo el agua (ahí no se pinta el área
+	# de trabajo: se veía doble, en el fondo y en el agua)
+	var open := TerrainPalette.face_color(m.y - t.sea_level, slope, 0.0, cliff, VegetationPlanner.BEACH_H, patch, dry, rnd, lake, lake_depth, gw) if forest > 0.35 else col
+	var under := m.y < t.sea_level - 0.05 or (lake > 0.05 and lake_depth > 0.05)
+	var c8 := PackedByteArray([int(clampf(open.r, 0.0, 1.0) * 255.0), int(clampf(open.g, 0.0, 1.0) * 255.0), int(clampf(open.b, 0.0, 1.0) * 255.0), 255 if under else 0])
 	var lin := col.srgb_to_linear()
 	# En el alfa, cuánto es bosque (el shader lo usa para la hojarasca del otoño: por el color
 	# solo, las caras oscuras de pasto en sombra salían naranjas)
@@ -137,6 +174,7 @@ func _tri(t: TerrainData, verts: PackedVector3Array, norms: PackedVector3Array, 
 		verts.append(v)
 		norms.append(n)
 		cols.append(lin)
+		cust.append_array(c8)
 
 static func _noise(s: int, freq: float) -> FastNoiseLite:
 	var nz := FastNoiseLite.new()

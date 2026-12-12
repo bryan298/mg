@@ -2,13 +2,14 @@ class_name FellingView
 extends Node3D
 ## Lo que se VE al cosechar (pulido de los aldeanos, 3-dic, como en Farthest Frontier):
 ##   - el árbol talado CAE hacia el lado contrario del que lo talaba, rebota, queda un momento
-##     en el suelo y se hunde; en su lugar queda el TOCÓN;
+##     en el suelo y se hunde; no queda nada en su lugar (12-dic, el usuario: los tocones no
+##     le gustan);
 ##   - la roca se va ACHICANDO mientras la pican y al final se parte en una nube de polvo;
 ##     quedan unas piedritas;
 ##   - en cada golpe que pega (PeopleView.hit) saltan astillas, esquirlas o virutas, y el
 ##     árbol se sacude;
 ##   - la mata de bayas juntada se queda sin bayas hasta que vuelve a dar.
-## Solo dibuja: lee Harvest, la gente y las obras. Tocones y piedritas salen de `harvest.gone`
+## Solo dibuja: lee Harvest, la gente y las obras. Las piedritas salen de `harvest.gone`
 ## (no se guardan aparte) y lo que queda debajo de una obra no se dibuja (se despejó).
 
 const FALL_S: float = 1.6          ## lo que tarda en caer (acelerando, como de verdad)
@@ -20,31 +21,29 @@ const ROCK_SHRINK: float = 0.3     ## cuánto se achica la roca mientras la pica
 const SHAKE_DEG: float = 2.2       ## cuánto se sacude el árbol con cada hachazo
 const SHAKE_S: float = 0.35
 const CHIPS := {"arbol": Color("d8b47a"), "roca": Color("b9b2a6"), "obra": Color("c9a46b")}
-const STUMP_KIND := "tocon"
 const RUBBLE_KINDS := ["piedra_chica_a", "piedra_chica_b"]
 
 var harvest: Harvest = null
 var veg: VegetationView = null
 var people: People = null
 var sites: Sites = null
-## Los caminos (13a): lo apisonado no deja asomar tocones ni piedritas.
+## Los caminos (13a): lo apisonado no deja asomar piedritas.
 var roads: Roads = null:
 	set(v):
 		roads = v
 		if roads: roads.changed.connect(func(_id: int): _dirty = true)
 var terrain: TerrainData = null
-var stats := {"falls": 0, "crumbles": 0, "hits": 0, "stumps": 0, "rubble": 0}
+var stats := {"falls": 0, "crumbles": 0, "hits": 0, "rubble": 0}
 var _falling: Array = []           ## {node, t, axis, kind}
 var _crumbling: Array = []         ## {node, t, s0}
 var _shaking := {}                 ## id del árbol → segundos que le quedan de sacudón
 var _shake_axis := {}              ## id → eje del sacudón
 var _shrunk := {}                  ## id de la roca → la escala que se le puso (para volverla)
-var _stump_mm: Array = []          ## MultiMeshInstance3D por parte del tocón
 var _rubble_mm := {}               ## tipo de piedrita → [MultiMeshInstance3D por parte]
 var _chips: Array = []             ## partículas, se reusan
 var _chip_i := 0
 var _dirty := true
-var _site_footprints := {}         ## id → firma de huella: evita reconstruir tocones en cada tick de obra o fuego (fase 10 de Gemini)
+var _site_footprints := {}         ## id → firma de huella: evita reconstruir las piedritas en cada tick de obra o fuego (fase 10 de Gemini)
 
 static func _footprint_sig(s: Dictionary) -> String:
 	if s.is_empty(): return ""
@@ -58,7 +57,7 @@ func setup(p_harvest: Harvest, p_veg: VegetationView, p_people: People, p_sites:
 	sites = p_sites
 	terrain = p_terrain
 	harvest.changed.connect(_on_changed)
-	harvest.regrown.connect(func(_id: int): _dirty = true)   # el retoño que creció (replantar): sin tocón
+	harvest.regrown.connect(func(_id: int): _dirty = true)   # el retoño que creció (replantar)
 	if sites:
 		sites.changed.connect(func(id: int):
 			var sig := _footprint_sig(sites.get_site(id))
@@ -294,13 +293,12 @@ func _make_chips() -> CPUParticles3D:
 	add_child(cp)
 	return cp
 
-# ── Tocones y piedritas ──────────────────────────────────────────────────────
+# ── Piedritas ────────────────────────────────────────────────────────────────
 
-## Lo que queda de cada árbol talado y de cada roca picada (puro con los datos): [[tipo,
-## Transform3D], …]. El tocón va al pie del árbol, girado y del tamaño de su tronco; las
-## piedritas, desparramadas en la huella de la roca. Lo que cae adentro de `clear` ([centro,
-## radio]: las obras) no va.
-static func leftovers(h: Harvest, base_of: Callable, clear: Array) -> Array:
+## Lo que queda de cada roca picada (puro con los datos): [[tipo, Transform3D], …], unas
+## piedritas desparramadas en la huella de la roca. El árbol talado no deja nada (12-dic: sin
+## tocones). Lo que cae adentro de `clear` ([centro, radio]: las obras) no va.
+static func leftovers(h: Harvest, _base_of: Callable, clear: Array) -> Array:
 	var out: Array = []
 	for id in h.gone:
 		var n: Dictionary = h.nodes[id]
@@ -313,12 +311,7 @@ static func leftovers(h: Harvest, base_of: Callable, clear: Array) -> Array:
 				break
 		if hidden: continue
 		var seed := int(id) * 7919 + 17
-		var base: Transform3D = base_of.call(n.kind, n.idx)
-		if n.tipo == "arbol":
-			var s := stump_size(String(n.kind)) * base.basis.get_scale().x
-			var yaw := fposmod(float(seed) * 0.618, 1.0) * TAU
-			out.append([STUMP_KIND, Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Vector3(n.pos.x, n.pos.y - 0.04, n.pos.z))])
-		elif n.tipo == "roca":
+		if n.tipo == "roca":
 			var count := 3 + seed % 3
 			for k in count:
 				var a := fposmod(float(seed + k * 131) * 0.618, 1.0) * TAU
@@ -330,13 +323,6 @@ static func leftovers(h: Harvest, base_of: Callable, clear: Array) -> Array:
 				out.append([RUBBLE_KINDS[(seed + k) % 2], Transform3D(Basis(Vector3.UP, a * 2.3).scaled(Vector3.ONE * s2), q)])
 	return out
 
-## De qué tamaño es el tocón de cada árbol (puro): el modelo del tocón mide 1,23 m con las
-## raíces; el abedul tiene el tronco fino, el roble grueso, y los chicos menos.
-static func stump_size(kind: String) -> float:
-	var sp := 0.34 if kind.begins_with("birch") else (0.52 if kind.begins_with("oak") else 0.46)
-	var cl := 1.0 if kind.ends_with("large") else (0.86 if kind.ends_with("medium") else 0.72)
-	return sp * cl
-
 func _rebuild_leftovers() -> void:
 	var clear: Array = []
 	if sites:
@@ -344,8 +330,8 @@ func _rebuild_leftovers() -> void:
 			if Walls.is_wall(String(s.tipo)):   # la empalizada (7-dic): a lo largo
 				clear.append_array(Sites.blockers_of(s, 0.8, "").map(func(c): return [c[0], c[1]]))
 				continue
-			clear.append([s.pos, maxf(Sites.cover_radius(s.tipo, s), Sites.clearing_radius(String(s.tipo)))])   # toda la huella que se limpia: la planta, la tierra pisada y las pilas (el revisor: el tocón asomaba en las esquinas)
-	if roads:   # lo apisonado (13a): el tocón no asoma en el medio del camino
+			clear.append([s.pos, maxf(Sites.cover_radius(s.tipo, s), Sites.clearing_radius(String(s.tipo)))])   # toda la huella que se limpia: la planta, la tierra pisada y las pilas
+	if roads:   # lo apisonado (13a): la piedrita no asoma en el medio del camino
 		for r in roads.roads:
 			for t in r.tramos:
 				if int(t.nivel) < 0: continue
@@ -356,11 +342,10 @@ func _rebuild_leftovers() -> void:
 	for e in list:
 		if not by_kind.has(e[0]): by_kind[e[0]] = []
 		var xf: Transform3D = e[1]
-		if terrain: xf.origin.y = terrain.ground_height(xf.origin.x, xf.origin.z) - (0.04 if e[0] == STUMP_KIND else 0.03)
+		if terrain: xf.origin.y = terrain.ground_height(xf.origin.x, xf.origin.z) - 0.03
 		by_kind[e[0]].append(xf)
-	stats.stumps = by_kind.get(STUMP_KIND, []).size()
-	stats.rubble = list.size() - stats.stumps
-	for kind in [STUMP_KIND] + RUBBLE_KINDS:
+	stats.rubble = list.size()
+	for kind in RUBBLE_KINDS:
 		if not _rubble_mm.has(kind): _rubble_mm[kind] = _make_mm(kind)
 		var xfs: Array = by_kind.get(kind, [])
 		var parts: Array = veg.parts_of(kind)
@@ -380,7 +365,7 @@ func _make_mm(kind: String) -> Array:
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Restos_" + kind
 		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == STUMP_KIND else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 		out.append(mmi)
 	return out

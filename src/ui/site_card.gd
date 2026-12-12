@@ -82,6 +82,8 @@ var _zone: ZoneRing = null
 var _reach2: ZoneRing = null       ## el segundo círculo del granero: hasta dónde va a buscar lo que se pudre (la tanda de almacenes)
 var moving_zone := false           ## "mover zona": el próximo clic pone la zona de trabajo
 var _zone_aim := Vector3.INF
+var _marks_c := Vector3.INF          ## dónde se calcularon los medallones de la zona (se rehacen solo si se movió)
+var _marks_cache: Array = []
 var _move_btn: Button = null
 var _goal_row: HBoxContainer = null   ## la meta de la leñera (paso 11): − la meta +, y volver a la sugerida
 var _boar_btn: CheckButton = null     ## la cabaña del cazador (12c-2): si caza jabalíes
@@ -259,6 +261,7 @@ func _ground(at: Vector2) -> Vector3:
 func _process(delta: float) -> void:
 	if selected < 0: return
 	_draw_worker_lines()   # cada cuadro: la gente camina
+	if moving_zone and _zone_aim != Vector3.INF: _follow_aim()   # cada cuadro: la zona va pegada al mouse (12-dic)
 	_fit_body()
 	_tick -= _rt.step()   # tiempo de verdad: en pausa también se refresca
 	if _tick > 0.0: return
@@ -829,22 +832,41 @@ func trap_room(s: Dictionary) -> int:
 			if int(p.get("obra", -1)) == int(s.id) and String(p.tipo) == "anguila": n += int(p.n)
 	return Crafts.FULL - n
 
+## Los medallones de la zona en `c`: una presa, un árbol, una mata… (se rehacen solo si la zona se movió: buscar en
+## toda la cosecha cada cuadro no hace falta).
+func _marks_for(info: Dictionary, c: Vector3) -> Array:
+	if c == _marks_c: return _marks_cache
+	_marks_c = c
+	_marks_cache = []
+	if info.get("caza", false):   # el cazador (12b): un medallón sobre cada presa de su zona
+		if wildlife: _marks_cache = prey_marks(wildlife, c, float(info.zona))
+	elif harvest:
+		for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day, float(Clock.day) * 24.0 + Clock.hour): _marks_cache.append([harvest.mark_pos(id), harvest.nodes[id].tipo])   # sin lo agotado (H16-08)
+	return _marks_cache
+
+## Moviendo la zona: el círculo sigue al mouse cada cuadro (rojo si se pasa de lejos). Antes se movía con el resto de la
+## ficha, cuatro veces por segundo, y quedaba casi 3 m atrás (12-dic).
+func _follow_aim() -> void:
+	var s := sites.get_site(selected)
+	if s.is_empty(): return
+	var info: Dictionary = Sites.BUILDINGS[s.tipo]
+	if not info.has("zona") or _zone == null: return
+	var c := _zone_aim.snapped(Vector3.ONE * 0.5)
+	var ok := Vector2(c.x - s.pos.x, c.z - s.pos.z).length() <= Sites.ZONE_MOVE_MAX
+	_zone.show_at(c, float(info.zona), terrain, ok, _marks_for(info, c))
+
 func _refresh_work(s: Dictionary, info: Dictionary, done: bool) -> void:
 	var has_jobs: bool = done and int(info.get("puestos", 0)) > 0
 	if _reach2 and not Storage.is_store(s): _reach2.hide_ring()
 	_work.visible = has_jobs
 	if info.has("zona"):   # también a medio hacer: dónde va a trabajar, y lo que va a juntar
+		if not moving_zone: _marks_c = Vector3.INF   # quieta, los medallones se rehacen con la ficha (lo talado se va)
 		var c: Vector3 = Sites.zone_center(s)
 		var ok := true
 		if moving_zone and _zone_aim != Vector3.INF:   # moviéndola: sigue al mouse (roja si se pasa de lejos)
 			c = _zone_aim.snapped(Vector3.ONE * 0.5)
 			ok = Vector2(c.x - s.pos.x, c.z - s.pos.z).length() <= Sites.ZONE_MOVE_MAX
-		var marks: Array = []
-		if info.get("caza", false):   # el cazador (12b): un medallón sobre cada presa de su zona
-			if wildlife: marks = prey_marks(wildlife, c, float(info.zona))
-		elif harvest:
-			for id in harvest.ids_in(c, float(info.zona), String(info.cosecha), Clock.day, float(Clock.day) * 24.0 + Clock.hour): marks.append([harvest.mark_pos(id), harvest.nodes[id].tipo])   # sin lo agotado (H16-08)
-		_zone.show_at(c, float(info.zona), terrain, ok, marks)
+		_zone.show_at(c, float(info.zona), terrain, ok, _marks_for(info, c))
 	elif Storage.is_store(s):   # hasta dónde va a buscar su gente (la tanda de almacenes); el granero, también lo que se pudre
 		var reach := Storage.reach_of(String(s.tipo))
 		_zone.show_at(s.pos, float(reach[0]), terrain, true)

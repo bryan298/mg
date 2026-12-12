@@ -229,9 +229,9 @@ func test_la_roca_tiene_su_forma_y_se_pica_desde_el_borde() -> void:
 	assert_almost_eq(float(plain.nodes[0].r), 2.2, 0.001)
 	assert_eq(NavBuilder.obstacle_list({"roca_b": [xf]}).size(), 1)
 
-## Lo que queda de lo cosechado (FellingView, pulido del 3-dic): un tocón por árbol talado, del
-## tamaño de su especie; piedritas por roca picada, adentro de su huella; nada debajo de una obra.
-func test_quedan_tocones_y_piedritas_y_no_debajo_de_una_obra() -> void:
+## Lo que queda de lo cosechado (FellingView, pulido del 3-dic): piedritas por roca picada, adentro
+## de su huella, y nada debajo de una obra. El árbol talado no deja tocón (12-dic: al usuario no le gustan).
+func test_quedan_piedritas_sin_tocones_y_no_debajo_de_una_obra() -> void:
 	var tree := Transform3D(Basis(), Vector3(10, 0, 10))
 	var rock := Transform3D(Basis().scaled(Vector3.ONE * 2.0), Vector3(30, 0, 30))
 	var plan_l := {"birch_large": [tree], "oak_small": [Transform3D(Basis(), Vector3(50, 0, 50))], "roca_a": [rock]}
@@ -240,20 +240,16 @@ func test_quedan_tocones_y_piedritas_y_no_debajo_de_una_obra() -> void:
 	for i in h.nodes.size(): h.gone[i] = true
 	var base_of := func(kind: String, idx: int) -> Transform3D: return plan_l[kind][idx]
 	var out := FellingView.leftovers(h, base_of, [])
-	var stumps := out.filter(func(e): return e[0] == FellingView.STUMP_KIND)
 	var stones := out.filter(func(e): return e[0] in FellingView.RUBBLE_KINDS)
-	assert_eq(stumps.size(), 2, "un tocón por árbol")
+	assert_eq(stones.size(), out.size(), "los árboles talados no dejan nada")
 	assert_between(stones.size(), 3, 5, "unas piedritas por roca")
 	for e in stones:
 		var q: Vector3 = (e[1] as Transform3D).origin
 		assert_true(Vector2(q.x - 30.0, q.z - 30.0).length() <= 1.0 + 0.001, "adentro de la huella de la roca (1 m)")
-	assert_true(FellingView.stump_size("birch_large") < FellingView.stump_size("oak_large"), "el abedul tiene el tronco más fino")
-	assert_true(FellingView.stump_size("oak_small") < FellingView.stump_size("oak_large"))
 	# Lo mismo dos veces: sale de los datos (no del azar), así al cargar queda igual
 	assert_eq(str(FellingView.leftovers(h, base_of, [])), str(out))
-	# Una obra encima del abedul: ese tocón no va
-	var under := FellingView.leftovers(h, base_of, [[Vector3(10, 0, 10), 3.0]])
-	assert_eq(under.filter(func(e): return e[0] == FellingView.STUMP_KIND).size(), 1)
+	# Una obra encima de la roca: sus piedritas no van
+	assert_eq(FellingView.leftovers(h, base_of, [[Vector3(30, 0, 30), 3.0]]).size(), 0)
 
 ## El árbol cae acelerando, pega y rebota apenas, y queda acostado.
 func test_el_arbol_cae_acelerando_y_queda() -> void:

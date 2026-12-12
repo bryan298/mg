@@ -57,6 +57,9 @@ func refresh(id: int) -> void:
 		var yaw := Marketplace.yaw_of(slots[i][1])
 		if i < built: _piece(rubro_of(s, i), root, c, yaw)
 		elif sites.progress(id) > 0.0: _piece("armazon_puesto_mercado", root, c, yaw)
+	# Terminado, la cerca y los puestos envejecen (12-dic, BuildingAge); el piso es tierra apisonada, no (tiene su material_override)
+	if done: BuildingAge.track("mercado_%d" % id, BuildingAge.dress(root), BuildingAge.born_of(s))
+	else: BuildingAge.untrack("mercado_%d" % id)
 
 ## El piso: la forma triangulada y cada triángulo partido en chicos, a la altura del terreno.
 func _ground(poly: Array) -> MeshInstance3D:
@@ -77,11 +80,9 @@ func _ground(poly: Array) -> MeshInstance3D:
 				_tri(st, rng, _bary(a, b, c, i, j, n), _bary(a, b, c, i + 1, j, n), _bary(a, b, c, i, j + 1, n))
 				if j < n - i - 1: _tri(st, rng, _bary(a, b, c, i + 1, j, n), _bary(a, b, c, i + 1, j + 1, n), _bary(a, b, c, i, j + 1, n))
 	st.generate_normals()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true   # los colores están escritos como se ven (si no, salía casi blanco)
-	mat.roughness = 1.0
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mat := ShaderMaterial.new()   # el color del vértice escrito como se ve (sRGB), mate, y el área de trabajo encima (12-dic, ZoneRing)
+	mat.shader = preload("res://src/world/shaders/ground_paint.gdshader")
+	mat.set_shader_parameter("roughness", 1.0)
 	var mi := MeshInstance3D.new()
 	mi.name = "Piso"
 	mi.mesh = st.commit()

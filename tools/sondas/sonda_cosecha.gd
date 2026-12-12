@@ -210,7 +210,7 @@ func _process(d: float) -> bool:
 			_check("lo talado y picado desapareció", hidden == trees + rocks, "%d de %d" % [hidden, trees + rocks])
 			var bare := marked.filter(func(i): return h.nodes[i].tipo == "bayas" and not m.vegetation.has_fruit(h.nodes[i].kind, h.nodes[i].idx)).size()
 			_check("las matas juntadas quedaron sin bayas", bare == bushes, "%d de %d" % [bare, bushes])
-			_check("quedaron los tocones", m.felling.stats.stumps == trees, "%d de %d" % [m.felling.stats.stumps, trees])
+			_check("no quedan tocones (12-dic)", not m.felling._rubble_mm.has("tocon"))
 			var carried: int = m.people.all().filter(func(p): return m.stocks.is_food(p.carry)).size()
 			_check("la comida cuadra", m.stocks.total() + m.stocks.eaten_total() + m.stocks.spoiled_total() + m.sites.stored_food() + carried == start_food + m.stocks.produced_food())
 			_check("nadie en el agua ni sin llegar", st.wet == 0 and st.unreachable == 0, "agua %d, no llegaron %d" % [st.wet, st.unreachable])

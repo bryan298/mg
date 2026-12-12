@@ -157,6 +157,46 @@ global_road_map={
 "type": "vec2",
 "value": Vector2(0.0009765625, 0)
 }
+global_marks_tex={
+"type": "sampler2D",
+"value": ""
+}
+global_marks_map={
+"type": "vec2",
+"value": Vector2(0.0009765625, 0)
+}
+global_age_noise={
+"type": "sampler2D",
+"value": ""
+}
+global_clear_tex={
+"type": "sampler2D",
+"value": ""
+}
+global_clear_map={
+"type": "vec2",
+"value": Vector2(0.0009765625, 0)
+}
+global_day={
+"type": "float",
+"value": 0.0
+}
+global_zone0={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+global_zone1={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+global_zone2={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+global_zone3={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
 
 [editor_plugins]
 

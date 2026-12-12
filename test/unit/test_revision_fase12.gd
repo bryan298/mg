@@ -93,9 +93,9 @@ func test_sin_tarjeta_el_medallon() -> void:
 		for tipo in TownHall.LEVELS[lvl].desbloquea:
 			assert_true(ResourceLoader.exists(Toolbar.card_icon_path(String(tipo))), "ícono de %s" % tipo)
 
-# ── M10 (fase 10): los tocones no se rearman por un cambio que no mueve la obra ───────────────────────────────────
+# ── M10 (fase 10): las piedritas no se rearman por un cambio que no mueve la obra ───────────────────────────────────
 
-func test_los_tocones_no_se_rearman_por_un_cambio_de_trabajo() -> void:
+func test_las_piedritas_no_se_rearman_por_un_cambio_de_trabajo() -> void:
 	var s := Sites.new()
 	var hut := _built(s, "choza", Vector3(20, 0, 0))
 	var fv := FellingView.new()
@@ -105,7 +105,7 @@ func test_los_tocones_no_se_rearman_por_un_cambio_de_trabajo() -> void:
 	fv._dirty = false
 	s.store_fuel(hut, "leña", 2)   # entra leña: cambia la obra, no su lugar
 	s.changed.emit(hut)
-	assert_false(fv._dirty, "un cambio que no mueve la obra no rearma los tocones")
+	assert_false(fv._dirty, "un cambio que no mueve la obra no rearma las piedritas")
 	s.get_site(hut).pos = Vector3(30, 0, 0)
 	s.changed.emit(hut)
 	assert_true(fv._dirty, "si cambia su lugar, sí")

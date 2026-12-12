@@ -343,6 +343,9 @@ const SOLID_PAD: float = 0.5
 var sites: Array = []
 var _by_id := {}                   ## id → Dictionary: búsqueda en O(1) para get_site (fase 10 de Gemini)
 var next_id: int = 1
+## El día de juego con su hora (lo pone Main): cuándo se terminó cada obra (`lista_dia`, 12-dic), para que se vea más
+## vieja con los años (BuildingAge, solo se ve). Sin él (las pruebas), no se anota y la obra se ve siempre nueva.
+var now_days: Callable = Callable()
 var _incoming := {}                ## id → {kind: n} reservado en camino
 var _haulers := {}                 ## persona → [id, kind, n]
 var barrows := Barrows.new()       ## las carretillas del depósito y el granero (10·2): quién tiene cada una
@@ -1244,7 +1247,7 @@ func next_trace() -> int:
 ## Pone un tramo de empalizada o un portón de `a` a `b` (Walls.spec: lo que pide, el trabajo y el radio, en la obra).
 ## Con `done`, ya terminado (lo que queda de un tramo terminado que cortó un portón): sin aviso de "se terminó".
 ## Devuelve su id. Se arma entero antes de avisar (el revisor: place() avisaba sin las puntas todavía).
-func place_wall(tipo: String, a: Vector3, b: Vector3, traza: int = 0, done := false) -> int:
+func place_wall(tipo: String, a: Vector3, b: Vector3, traza: int = 0, done := false, day: float = NAN) -> int:
 	if not Walls.is_wall(tipo): return -1
 	var id := next_id
 	next_id += 1
@@ -1257,6 +1260,8 @@ func place_wall(tipo: String, a: Vector3, b: Vector3, traza: int = 0, done := fa
 		s.llego = (sp.pide as Dictionary).duplicate()
 		s.trabajo = float(sp.obra_trabajo)
 		s["sin_aviso"] = true
+		if not is_nan(day): s["lista_dia"] = day   # el pedazo de una empalizada ya hecha: tan vieja como ella
+		else: _stamp(s)
 	sites.append(s)
 	_by_id[id] = s
 	changed.emit(id)
@@ -1300,7 +1305,7 @@ func cut_for_gate(id: int, t: float) -> Dictionary:
 	else:
 		back = cancel(id)
 	var ids: Array = []
-	for p in pieces: ids.append(place_wall(String(p[0]), p[1], p[2], traza, done and String(p[0]) == "empalizada"))
+	for p in pieces: ids.append(place_wall(String(p[0]), p[1], p[2], traza, done and String(p[0]) == "empalizada", float(s.get("lista_dia", NAN))))
 	if done:   # los troncos del pedazo que ocupa el portón vuelven a la pila (el revisor: se perdían)
 		var kept := 0
 		for i in ids:
@@ -1352,6 +1357,7 @@ func open_market(id: int, rubros: Array, heights: Array = []) -> Array:
 		var st_d := {"id": sid, "tipo": "puesto", "pos": Vector3(c.x, float(heights[i]) if i < heights.size() else float(m.pos.y), c.z),
 			"yaw": Marketplace.yaw_of(slots[i][1]), "llego": {}, "pide": {}, "trabajo": work_of(base), "estado": "lista",   # sin costo propio: su madera la pagó el área (si no, la cuenta de troncos daba 5 de más por puesto)
 			"prioridad": 0, "cupo": 0, "auto": true, "mercado_de": id, "rubro": String(rubros[i]) if i < rubros.size() else "verduras", "lugar": i}
+		_stamp(st_d)
 		sites.append(st_d)
 		_by_id[sid] = st_d
 		ids.append(sid)
@@ -1976,6 +1982,10 @@ func reserve_build(id: int, who: int) -> bool:
 	_building[who] = id
 	return true
 
+## Anota en `s` que se terminó ahora (con el reloj de Main; sin él, nada).
+func _stamp(s: Dictionary) -> void:
+	if now_days.is_valid(): s["lista_dia"] = float(now_days.call())
+
 ## `who` trabajó `seconds` en la obra. Devuelve true si con eso quedó terminada.
 func work(id: int, seconds: float, who: int) -> bool:
 	release(who)
@@ -1998,6 +2008,7 @@ func work(id: int, seconds: float, who: int) -> bool:
 			for k in s.mejora.llego: s.llego[k] = int(s.llego.get(k, 0)) + int(s.mejora.llego[k])
 			s.erase("mejora")
 			s["nivel"] = lvl
+			_stamp(s)   # mejorada, obra nueva: se ve nueva otra vez (el usuario, 12-dic)
 			_builders.erase(id)
 		changed.emit(id)
 		if up: upgraded.emit(id, lvl)
@@ -2006,6 +2017,7 @@ func work(id: int, seconds: float, who: int) -> bool:
 	var done: bool = s.trabajo >= work_of(s) - 0.001
 	if done:   # primero el estado y después el aviso: quien escucha ve la obra ya lista
 		s.estado = "lista"
+		_stamp(s)
 		_builders.erase(id)
 	changed.emit(id)
 	if done: finished.emit(id)
@@ -2186,7 +2198,7 @@ static func clearing_hit(tipo: String, pos: Vector3, yaw: float, p: Vector3, r: 
 		if Vector2(p.x - at.x, p.z - at.z).length() < PILE_CLEAR + r: return true
 	return false
 
-## Hasta dónde llega la huella de `tipo` desde su centro (puro): para esconder los tocones de lo talado
+## Hasta dónde llega la huella de `tipo` desde su centro (puro): para esconder las piedritas de lo picado
 ## (FellingView; el revisor: con el radio de la planta asomaban en las esquinas y bajo la pila).
 static func clearing_radius(tipo: String) -> float:
 	var info: Dictionary = BUILDINGS[tipo]
@@ -2415,7 +2427,8 @@ func save_state() -> Dictionary:
 		"receta": String(s.get("receta", "")),
 		"colgado": int(s.get("colgado", 0)), "secado": snappedf(float(s.get("secado", 0.0)), 0.001), "dano": snappedf(float(s.get("dano", 0.0)), 0.001),   # el secadero (10-dic)
 		"atrapado": snappedf(float(s.get("atrapado", 0.0)), 0.001), "desde": snappedf(float(s.get("desde", -1.0)), 0.01), "uso": int(s.get("uso", 0)), "podridas": int(s.get("podridas", 0)),   # la nasa (10-dic)
-		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
+		"demoler": (snappedf(float(s.demoler), 0.01) if s.has("demoler") else null),   # y cuándo se terminó (12-dic, BuildingAge):
+		"lista_dia": (snappedf(float(s.lista_dia), 0.01) if s.has("lista_dia") else null)}), "quemado": snappedf(burned, 0.001), "carbon_quemado": snappedf(burned_charcoal, 0.001), "yacimientos": deposits.save(), "trazos": _wall_trace}
 
 func load_state(d: Dictionary) -> void:
 	sites.clear()
@@ -2489,6 +2502,9 @@ func load_state(d: Dictionary) -> void:
 			"llego": llego, "trabajo": clampf(SaveGame.num(sd, "trabajo"), 0.0, float(inst.get("obra_trabajo", BUILDINGS[tipo].trabajo))),
 			"estado": "lista" if SaveGame.text(sd, "estado") == "lista" else "obra", "prioridad": clampi(SaveGame.whole(sd, "prioridad", 0), 0, 1),
 			"cupo": clampi(SaveGame.whole(sd, "cupo", 0), 0, int(BUILDINGS[tipo].get("puestos", 0))), "auto": sd.get("auto", true) != false}
+		# Cuándo se terminó (12-dic, BuildingAge). Una partida de antes no lo tiene: como si fuera del primer día, tan vieja
+		# como la aldea (con el día de hoy, todas se verían recién hechas al cargar)
+		if loaded_s.estado == "lista": loaded_s["lista_dia"] = SaveGame.num(sd, "lista_dia", 1.0)
 		sites.append(loaded_s)
 		_by_id[id] = loaded_s
 		sites[sites.size() - 1]["lena"] = clampf(SaveGame.num(sd, "lena", 0.0), 0.0, firewood_cap(tipo))

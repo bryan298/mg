@@ -207,6 +207,7 @@ func _ready() -> void:
 	# de los depósitos terminados cuando se leen sus cantidades
 	sites = Sites.new()
 	Game.sites = sites
+	sites.now_days = func() -> float: return float(Clock.day) + Clock.hour / 24.0   # cuándo se termina cada obra (BuildingAge)
 	# Las vetas de hierro (7-dic, Deposits): salen de la semilla, junto a las rocas y lejos del campamento. Una partida
 	# guardada trae lo que le queda a cada una (Sites.load_state); una vieja, sin eso, las tiene enteras
 	var mine_fits := func(q: Vector3) -> bool:   # al lado entra una mina: sin agua ni mucha pendiente (la regla de BuildTool.check)
@@ -336,6 +337,13 @@ func _ready() -> void:
 	fields_view.name = "Campos"
 	add_child(fields_view)
 	fields_view.setup(fields, t, grass, func() -> float: return float(Clock.day) + Clock.hour / 24.0)
+	var marks := GroundMarks.new()   # las marcas del suelo (12-dic): la aldea, la tierra pisada y la orilla de los campos
+	marks.name = "MarcasDelSuelo"
+	marks.sites = sites
+	marks.fields = fields
+	marks.roads = roads
+	add_child(marks)
+	marks.setup(t.world_size())
 	roads_view = RoadsView.new()   # los caminos dibujados (13a): la cinta, las estacas y el pasto que se saca
 	roads_view.name = "Caminos"
 	add_child(roads_view)
@@ -394,6 +402,12 @@ func _ready() -> void:
 		print("[Partidas] cargada '%s' · %s%s" % [pending.slot, SaveGame.summary(pending.data),
 			"" if r.missing.is_empty() else " · sin datos de: " + ", ".join(r.missing)])
 		Events.game_loaded.emit(pending.slot)
+	var clearings := Clearings.new()   # lo talado vuelve a ser pradera (12-dic): después de cargar, con lo talado de la partida
+	clearings.name = "LoTalado"
+	clearings.now_days = sites.now_days
+	clearings.sites = sites
+	add_child(clearings)
+	clearings.setup(harvest, t.world_size(), t, Game.seed, grass, fields)
 	people_sim = PeopleSim.new()
 	people_sim.name = "Gente"
 	add_child(people_sim)
@@ -519,7 +533,7 @@ func _ready() -> void:
 	mourning_view.name = "Luto"
 	add_child(mourning_view)
 	mourning_view.setup(sites, people)
-	felling = FellingView.new()   # el árbol que cae, la roca que se parte, tocones y astillas
+	felling = FellingView.new()   # el árbol que cae, la roca que se parte, piedritas y astillas
 	felling.name = "LoQueSeCosecha"
 	add_child(felling)
 	felling.setup(harvest, vegetation, people, sites, t)
@@ -572,6 +586,7 @@ func _ready() -> void:
 	site_card.weather_now = func() -> Dictionary: return Climate.weather_of(weather.state)
 	sites_view.air_now = func() -> float: return people_sim.air_c
 	sites_view.night_now = func() -> float: return atmosphere.night_amount if atmosphere else 0.0
+	sites_view.now_days = sites.now_days   # la edad de lo construido (BuildingAge)
 	camp_view.air_now = func() -> float: return people_sim.air_c   # lo que se pudre en las pilas (11c)
 	camp_view.wet_now = func() -> float: return weather.state.wetness
 	camp_view.night_now = sites_view.night_now

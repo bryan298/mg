@@ -35,12 +35,28 @@ uniform vec3 road_pebble : source_color = vec3(0.47, 0.46, 0.44);   // las piedr
 uniform vec3 road_cobble : source_color = vec3(0.60, 0.61, 0.62);   // el adoquín, gris
 uniform vec3 road_mortar : source_color = vec3(0.35, 0.31, 0.26);   // la junta: tierra oscura
 uniform vec3 road_curb : source_color = vec3(0.34, 0.35, 0.37);     // el cordón, más oscuro
+// Las marcas del suelo (12-dic, GroundMarks): R la aldea, G la tierra pisada, B la orilla de los campos
+global uniform sampler2D global_marks_tex : filter_linear, repeat_disable;
+global uniform vec2 global_marks_map;
+#include "res://src/world/shaders/clearing.gdshaderinc"
+uniform vec3 clear_bare : source_color = vec3(0.36, 0.29, 0.20);       // la tierra del bosque recién talado, con hojarasca
+uniform vec3 clear_bare_dark : source_color = vec3(0.27, 0.21, 0.14);  // y húmeda
+uniform float soft_far : hint_range(0.0, 1.0) = 0.2;    // cuánto se suaviza la luz de las facetas lejos de la aldea
+uniform float soft_near : hint_range(0.0, 1.0) = 0.8;   // y en la aldea (las facetas grandes se leían como un mosaico)
+uniform float sub_m = 2.2;                               // el lado de las facetas chicas de la aldea (dibujadas, no de la malla)
+uniform vec3 tread_dirt : source_color = vec3(0.49, 0.41, 0.30);   // la tierra pisada
+uniform vec3 tread_dark : source_color = vec3(0.35, 0.28, 0.20);   // lo más pisado: barro oscuro junto a la puerta
+uniform vec3 edge_grass : source_color = vec3(0.44, 0.45, 0.27);   // la orilla del campo: pasto pisado (apenas más apagado)
+uniform vec3 edge_soil : source_color = vec3(0.40, 0.31, 0.22);    // y tierra removida
 #include "res://src/world/shaders/soil.gdshaderinc"
 #include "res://src/world/shaders/season.gdshaderinc"
+#include "res://src/world/shaders/zone_ring.gdshaderinc"
 
 varying vec3 w_pos;
 varying vec3 w_nrm;
+varying vec3 w_soft;    // la normal suave del vértice (TerrainView la trae en UV: x, z)
 varying vec2 face_xz;   // el centro de la cara (UV2): la nieve, por cara
+varying vec4 face_open; // CUSTOM0 (TerrainView): rgb el color de la cara sin bosque (sRGB), a 1 si está bajo el agua
 
 // Las piedras de la grava y el empedrado (13c): celdas de Voronoi en el mundo. Devuelve (F1, F2 − F1,
 // azar de la celda); `to_c`: de este punto al centro de su piedra (para el relieve).
@@ -68,13 +84,29 @@ vec3 road_cells(vec2 x, out vec2 to_c) {
 }
 
 void vertex() {
+	face_open = CUSTOM0;
 	w_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	w_nrm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 sn = vec3(UV.x, sqrt(max(1.0 - dot(UV, UV), 0.0)), UV.y);
+	w_soft = normalize((MODEL_MATRIX * vec4(sn, 0.0)).xyz);
 	face_xz = UV2;
 }
 
 void fragment() {
 	vec3 col = COLOR.rgb;
+	float forest_a = COLOR.a;
+	// Lo talado (Clearings): del piso del bosque a tierra pelada y, con los días, al pasto que tendría sin el bosque
+	// (CUSTOM0, por cara). Se lee en el centro de la cara: el borde sigue las facetas
+	vec2 clr = clearing_at(face_xz);
+	if (clr.r > 0.004 && face_open.a < 0.5) {
+		float grow = clr.g;
+		vec3 open_c = face_open.rgb;
+		open_c = mix(pow((open_c + vec3(0.055)) / 1.055, vec3(2.4)), open_c / 12.92, lessThan(open_c, vec3(0.04045)));
+		vec3 bare = mix(col, mix(clear_bare, clear_bare_dark, road_hash2(face_xz).x), 0.6);   // tierra oscura con la hojarasca del bosque
+		col = mix(col, mix(bare, open_c, grow), clr.r);
+		forest_a *= 1.0 - clr.r;   // la hojarasca del otoño, solo bajo el bosque que queda
+	}
+	vec3 base = col;
 	float h = w_pos.y - sea_level;
 	// Nieve: en las caras que miran al cielo, en manchones que crecen con el invierno
 	float macro = texture(noise_tex, w_pos.xz / 900.0).r;
@@ -83,7 +115,48 @@ void fragment() {
 	// La estación en el pasto (verde fresco, trigo, paja, hojarasca, dormido): sobre el
 	// agua; por la cara, para que cada faceta cambie entera
 	float sn = texture(noise_tex, face_xz / 180.0 + vec2(0.23, 0.61)).r;
-	if (h > 0.4) col = season_grass(col, sn, COLOR.a);
+	if (h > 0.4) col = season_grass(col, sn, forest_a);
+	// El pasto no es de un solo color por faceta (12-dic): manchones grandes entre oliva y pajizo, y menudos
+	float grassy_f = smoothstep(0.006, 0.028, base.g - max(base.r, base.b)) * step(0.4, h);
+	float mv = texture(noise_tex, w_pos.xz / 38.0 + vec2(0.71, 0.27)).r;
+	float mv2 = texture(noise_tex, w_pos.xz / 9.0 + vec2(0.17, 0.53)).r;
+	col *= mix(vec3(1.0), mix(vec3(0.9, 0.93, 0.88), vec3(1.07, 1.04, 0.94), mv) * (0.96 + 0.08 * mv2), grassy_f);
+	// Las marcas del suelo (GroundMarks)
+	vec4 mk = texture(global_marks_tex, w_pos.xz * global_marks_map.x + global_marks_map.y);
+	float fpx0 = max(fwidth(w_pos.x), fwidth(w_pos.z));
+	// En la aldea las facetas se ven más suaves (la luz con la normal suave) y más chicas: un tejido de triángulos de
+	// sub_m dibujado, cada uno con su inclinación y su tono (de lejos se apaga: no titila)
+	vec3 n_base = normalize(mix(w_nrm, w_soft, mix(soft_far, soft_near, mk.r)));
+	float sub_k = mk.r * (1.0 - smoothstep(0.06, 0.2, fpx0)) * step(0.4, h);
+	if (sub_k > 0.01) {
+		vec2 q = mat2(vec2(0.956, 0.292), vec2(-0.292, 0.956)) * w_pos.xz / sub_m;   // girado 17°: no se alinea con nada
+		q.x += q.y * 0.5;
+		vec2 cell = floor(q);
+		vec2 f = fract(q);
+		vec2 rr = road_hash2(cell * vec2(2.0, 1.0) + vec2(step(1.0, f.x + f.y), 0.0));
+		n_base = normalize(n_base + vec3(rr.x - 0.5, 0.0, rr.y - 0.5) * 0.28 * sub_k);
+		col *= 1.0 + (fract(rr.x * 7.13 + rr.y) - 0.5) * 0.08 * sub_k;
+	}
+	NORMAL = normalize((VIEW_MATRIX * vec4(n_base, 0.0)).xyz);
+	// La tierra pisada: debajo de las obras, la lengua de la puerta, el pozo. El borde se rompe con ruido (como el de
+	// los caminos) y el pasto entra de a poco; lo más pisado, más oscuro
+	if (mk.g > 0.004 && h > 0.3) {
+		float nzt = (texture(noise_tex, w_pos.xz / 2.4 + vec2(0.31, 0.77)).r - 0.5) * 0.6 + (texture(noise_tex, w_pos.xz / 8.5 + vec2(0.62, 0.14)).r - 0.5) * 0.45;
+		float trod = smoothstep(0.28, 0.72, mk.g + nzt * min(mk.g * 2.0, 1.0));
+		float mott = texture(noise_tex, w_pos.xz / 1.2 + vec2(0.45, 0.09)).r;
+		vec3 earth = mix(tread_dirt, tread_dark, clamp(smoothstep(0.6, 1.0, mk.g) * 0.55 + (mott - 0.5) * 0.5, 0.0, 1.0));
+		earth = mix(road_edge, earth, smoothstep(0.25, 0.85, trod));
+		col = mix(col, earth, trod);
+	}
+	// La orilla de los campos: pasto pisado y tierra removida, despareja: el campo no queda pegado sobre el prado
+	if (mk.b > 0.004 && h > 0.3) {
+		float nzf = (texture(noise_tex, w_pos.xz / 3.1 + vec2(0.83, 0.41)).r - 0.5) * 0.55 + (texture(noise_tex, w_pos.xz / 10.0 + vec2(0.27, 0.66)).r - 0.5) * 0.4;
+		// Sobre todo pasto pisado y en manchas (con 0,9 parejo era un marco marrón alrededor de cada campo); la tierra,
+		// solo pegada al borde y salteada
+		float fe = smoothstep(0.4, 0.85, mk.b + nzf * 1.0);
+		vec3 band = mix(edge_grass, edge_soil, smoothstep(0.8, 1.05, mk.b + nzf * 0.6));
+		col = mix(col, band, fe * 0.6);
+	}
 	// Los caminos (13a): el borde se come con ruido (el pasto entra de a poco y no hay línea recta), las
 	// huellas a una distancia fija del medio, la orilla con pasto ralo y cada cara con su tono (facetado)
 	float road = 0.0;
@@ -157,8 +230,8 @@ void fragment() {
 		col = mix(col, surf, road);
 	}
 	// La helada: el pasto de lo plano amanece blanquecino (el bosque abriga: menos)
-	float grassy0 = smoothstep(0.006, 0.028, COLOR.g - max(COLOR.r, COLOR.b));
-	col = mix(col, snow_shade(FROST) * (0.8 + 0.4 * macro), global_frost * 0.28 * grassy0 * (1.0 - road) * (1.0 - COLOR.a * 0.7) * smoothstep(0.7, 0.9, w_nrm.y) * step(0.4, h));
+	float grassy0 = smoothstep(0.006, 0.028, base.g - max(base.r, base.b));
+	col = mix(col, snow_shade(FROST) * (0.8 + 0.4 * macro), global_frost * 0.28 * grassy0 * (1.0 - road) * (1.0 - forest_a * 0.7) * smoothstep(0.7, 0.9, w_nrm.y) * step(0.4, h));
 	// La nieve que cayó: en las caras que miran al cielo, en manchones
 	float cover = snow_cover(vec3(face_xz.x, w_pos.y, face_xz.y), global_snow, noise_tex);
 	float fr = fract(sin(dot(floor(face_xz * 4.0), vec2(12.99, 78.23))) * 43758.5);
@@ -199,7 +272,11 @@ void fragment() {
 		col = mix(col, soil_overlay(soil, global_soil_view), soil_alpha(soil, global_soil_view));
 		soil_k = 1.0;
 	}
+	// El área de trabajo de un edificio (ZoneRing): pintada en el suelo, con un poco de luz propia (se lee en la sombra)
+	vec4 zr = zone_rings(w_pos.xz) * (1.0 - step(0.5, face_open.a));   // bajo el agua lo pinta el agua (si no, se veía doble)
+	col = mix(col, zr.rgb, zr.a);
 	ALBEDO = col;
+	EMISSION = zr.rgb * zr.a * 0.3;
 	ROUGHNESS = mix(mix(mix(0.92, 0.45, wet), 0.03, puddle), 0.95, soil_k);
 	SPECULAR = mix(mix(0.25, 0.45, wet), 0.7, puddle);
 }

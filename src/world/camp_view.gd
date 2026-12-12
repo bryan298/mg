@@ -44,7 +44,9 @@ func build(camp: Dictionary, p_stocks: Stocks) -> void:
 	_mantas = camp.get("mantas", [])
 	_manta_nodes.clear()
 	_center = camp.get("centro", Vector3.ZERO)
-	if not camp.pozo.is_empty(): _place("pozo", "PozoViejo", camp.pozo.xf)
+	if not camp.pozo.is_empty():   # el pozo viejo envejece como lo de antes de esta versión: desde el primer día (12-dic, BuildingAge)
+		var well := _place("pozo", "PozoViejo", camp.pozo.xf)
+		if well: BuildingAge.track("pozo_viejo", BuildingAge.dress(well), 1.0)
 	for i in camp.pilas.size():
 		var pl: Dictionary = camp.pilas[i]
 		var node := _place("pila_" + model_key(String(pl.tipo)), "Pila_" + model_key(String(pl.tipo)), pl.xf)

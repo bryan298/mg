@@ -51,7 +51,7 @@ var _hcache := {}                      ## campo (con su lugar y tamaño) → las
 var _dead := {}                        ## campo → {crop, until}: lo que mató el invierno, tirado
 var _t := 0.0
 var _crop_mat: ShaderMaterial = null
-var _ground_mat: StandardMaterial3D = null
+var _ground_mat: ShaderMaterial = null
 var _stake_mat: StandardMaterial3D = null
 var _rope_mat: StandardMaterial3D = null
 static var _meshes := {}
@@ -63,11 +63,9 @@ func setup(p_fields: Fields, p_terrain: TerrainData, p_grass: GrassView, p_now: 
 	now_days = p_now
 	_crop_mat = ShaderMaterial.new()
 	_crop_mat.shader = CROP_SHADER
-	_ground_mat = StandardMaterial3D.new()
-	_ground_mat.vertex_color_use_as_albedo = true
-	_ground_mat.vertex_color_is_srgb = true
-	_ground_mat.roughness = 0.95
-	_ground_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ground_mat = ShaderMaterial.new()   # la tierra arada: el color del vértice (sRGB), mate, y el área de trabajo encima (12-dic, ZoneRing)
+	_ground_mat.shader = preload("res://src/world/shaders/ground_paint.gdshader")
+	_ground_mat.set_shader_parameter("roughness", 0.95)
 	_stake_mat = StandardMaterial3D.new()
 	_stake_mat.albedo_color = Color(0.48, 0.32, 0.17)
 	_rope_mat = StandardMaterial3D.new()

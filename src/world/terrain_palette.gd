@@ -10,8 +10,11 @@ extends RefCounted
 ## las referencias tiran a oliva y amarillo)
 const GRASS_LIGHT := Color(0.53, 0.58, 0.27)
 const GRASS_OLIVE := Color(0.41, 0.47, 0.21)
-const DRY_OCHRE := Color(0.71, 0.57, 0.35)   ## (más saturado, de frente al sol se veía naranja)
-const DRY_STRAW := Color(0.68, 0.62, 0.34)
+const DRY_OCHRE := Color(0.64, 0.56, 0.37)   ## (12-dic: era 0.71/0.57/0.35, manchas ocre de juguete junto a las casas)
+const DRY_STRAW := Color(0.63, 0.59, 0.37)   ## (era 0.68/0.62/0.34)
+const GRASS_DAMP := Color(0.29, 0.36, 0.18)  ## lo húmedo (12-dic): donde el agua de abajo está cerca, el pasto más oscuro y verde
+const DAMP_FROM: float = 0.55                ## agua de abajo (SoilPlanner, 0 … 1) desde donde se oscurece
+const DAMP_MAX: float = 0.55                 ## cuánto se acerca al húmedo donde más agua hay
 const FOREST_FLOOR := Color(0.25, 0.31, 0.15)
 const SAND := Color(0.90, 0.83, 0.66)   ## crema (0.92/0.82/0.60 con sol de mañana tiraba a damasco)
 const SAND_WET := Color(0.68, 0.50, 0.36)
@@ -38,7 +41,7 @@ const MUD_SLOPE: float = 26.0     ## el barro de la orilla de un lago, solo en l
 ## lake (0 … 1): capa del lago y su orilla; lake_depth: m bajo el agua del lago (negativo
 ## = sobre el agua). Con lago: fondo verde pardo y un anillo de barro en la orilla.
 static func face_color(h: float, slope: float, forest: float, cliff: float, beach_h: float,
-		patch: float, dry: float, rnd: float, lake: float = 0.0, lake_depth: float = -99.0) -> Color:
+		patch: float, dry: float, rnd: float, lake: float = 0.0, lake_depth: float = -99.0, damp: float = 0.0) -> Color:
 	var c: Color
 	if lake > 0.05 and lake_depth > 0.05:
 		c = LAKE_BED.lerp(LAKE_BED_DEEP, smoothstep(0.3, 2.6, lake_depth))
@@ -54,7 +57,8 @@ static func face_color(h: float, slope: float, forest: float, cliff: float, beac
 		c = SAND
 	else:
 		c = GRASS_OLIVE.lerp(GRASS_LIGHT, smoothstep(-0.35, 0.45, patch))
-		var d := dry + cliff * 0.12
+		c = c.lerp(GRASS_DAMP, smoothstep(DAMP_FROM, 0.9, damp) * DAMP_MAX)   # lo húmedo, más oscuro (12-dic)
+		var d := dry + cliff * 0.12 - smoothstep(DAMP_FROM, 0.9, damp) * 0.25   # donde hay agua no se seca
 		if d > DRY_EDGE: c = DRY_OCHRE
 		elif d > DRY_EDGE - 0.12: c = DRY_STRAW.lerp(c, 0.35)
 		if forest > 0.35:
@@ -70,10 +74,12 @@ static func noises(seed: int) -> Array:
 	return [_noise(seed + 41, 0.012), _noise(seed + 42, 0.0065)]
 
 ## El color del suelo en un punto (sRGB), como la faceta que lo cubre.
-static func ground_color(t: TerrainData, x: float, z: float, nz: Array, beach_h: float) -> Color:
+## `forest_k` 0: el color sin el bosque (lo talado que vuelve a ser pradera, Clearings).
+static func ground_color(t: TerrainData, x: float, z: float, nz: Array, beach_h: float, forest_k: float = 1.0) -> Color:
 	var h := t.get_height(x, z) - t.sea_level
-	return face_color(h, t.slope_deg(x, z), t.layer_at("forest", x, z), t.layer_at("cliff", x, z),
-		beach_h, (nz[0] as FastNoiseLite).get_noise_2d(x, z), (nz[1] as FastNoiseLite).get_noise_2d(x, z), 0.5)
+	return face_color(h, t.slope_deg(x, z), t.layer_at("forest", x, z) * forest_k, t.layer_at("cliff", x, z),
+		beach_h, (nz[0] as FastNoiseLite).get_noise_2d(x, z), (nz[1] as FastNoiseLite).get_noise_2d(x, z), 0.5,
+		0.0, -99.0, t.layer_at("groundwater", x, z))
 
 static func _noise(s: int, freq: float) -> FastNoiseLite:
 	var nz := FastNoiseLite.new()

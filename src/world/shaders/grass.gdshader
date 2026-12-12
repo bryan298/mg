@@ -13,6 +13,9 @@ render_mode cull_disabled, specular_disabled;
 // ═══════════════════════════════════════════════════════════════════════════
 
 global uniform float global_wind_strength;
+// Las marcas del suelo (12-dic, GroundMarks): en la tierra pisada no hay pasto; en la orilla de los campos, ralo
+global uniform sampler2D global_marks_tex : filter_linear, repeat_disable;
+global uniform vec2 global_marks_map;
 global uniform vec3 global_wind_dir;
 global uniform float global_wetness;
 #include "res://src/world/shaders/season.gdshaderinc"
@@ -21,6 +24,12 @@ global uniform sampler2D global_soil_tex;
 global uniform vec2 global_soil_map;
 global uniform float global_soil_view;
 #include "res://src/world/shaders/soil.gdshaderinc"
+#include "res://src/world/shaders/zone_ring.gdshaderinc"
+#include "res://src/world/shaders/clearing.gdshaderinc"
+global uniform sampler2D global_road_tex : filter_linear, repeat_disable;
+global uniform vec2 global_road_map;
+// Las matas que vuelven donde se taló (12-dic, Clearings): crecen con lo que volvió a ser pradera y no salen en un camino
+instance uniform float regrow : instance_index(8) = 0.0;
 
 uniform float lean = 0.26;          // m que se inclina la punta con viento normal (peinado)
 uniform float sway = 0.22;          // m que suman las ráfagas en la punta
@@ -47,6 +56,21 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	// La estación, como el suelo donde nace (el mismo ruido, en la raíz de la mata)
 	v_col = season_grass(INSTANCE_CUSTOM.rgb, texture(noise_tex, root.xz / 180.0 + vec2(0.23, 0.61)).r, 0.0);
+	// Los manchones del suelo (los mismos que terrain.gdshader): la mata del color de donde nace
+	float mv = texture(noise_tex, root.xz / 38.0 + vec2(0.71, 0.27)).r;
+	float mv2 = texture(noise_tex, root.xz / 9.0 + vec2(0.17, 0.53)).r;
+	v_col *= mix(vec3(0.9, 0.93, 0.88), vec3(1.07, 1.04, 0.94), mv) * (0.96 + 0.08 * mv2);
+	// La tierra pisada y la orilla de los campos (el mismo borde con ruido que el suelo): la mata se achica hasta no estar
+	vec4 mk = texture(global_marks_tex, root.xz * global_marks_map.x + global_marks_map.y);
+	float nzt = (texture(noise_tex, root.xz / 2.4 + vec2(0.31, 0.77)).r - 0.5) * 0.6 + (texture(noise_tex, root.xz / 8.5 + vec2(0.62, 0.14)).r - 0.5) * 0.45;
+	float nzf = (texture(noise_tex, root.xz / 3.1 + vec2(0.83, 0.41)).r - 0.5) * 0.55 + (texture(noise_tex, root.xz / 10.0 + vec2(0.27, 0.66)).r - 0.5) * 0.4;
+	float gone = smoothstep(0.2, 0.6, mk.g + nzt * min(mk.g * 2.0, 1.0)) + smoothstep(0.4, 0.85, mk.b + nzf * 1.0) * 0.4;
+	VERTEX *= 1.0 - clamp(gone, 0.0, 1.0);
+	if (regrow > 0.5) {
+		vec2 cl = clearing_at(root.xz);
+		float road = texture(global_road_tex, root.xz * global_road_map.x + global_road_map.y).r;
+		VERTEX *= smoothstep(0.35, 0.75, cl.x) * smoothstep(0.15, 0.85, cl.y) * (1.0 - smoothstep(0.15, 0.5, road));
+	}
 	v_root = root;
 	vec2 wd = normalize(global_wind_dir.xz + vec2(0.0001));
 	float s = global_wind_strength;
@@ -84,6 +108,8 @@ void fragment() {
 		vec3 soil = texture(global_soil_tex, v_root.xz * global_soil_map.x + global_soil_map.y).rgb;
 		col = mix(col, soil_overlay(soil, global_soil_view) * mix(0.8, 1.15, v_h), soil_alpha(soil, global_soil_view));
 	}
+	vec4 zr = zone_rings(v_root.xz);   // el área de trabajo también en las matas (si no, el pasto alto la tapaba)
+	col = mix(col, zr.rgb, zr.a * 0.85);
 	ALBEDO = col * v_shade;
 	EMISSION = col * sun_glow * glow_strength * v_h * v_h * (1.0 - cloud * 0.8) * (1.0 - global_wetness * 0.7) * (1.0 - global_frost * 0.6);
 	// Cada hoja se ilumina como el suelo plano donde nace: con su propia normal las caras

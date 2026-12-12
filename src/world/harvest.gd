@@ -28,6 +28,10 @@ const ROCK_PAD: float = 0.3
 var nodes: Array = []
 var marked := {}                   ## id → true
 var gone := {}                     ## id → true: talado o picado
+## El día (con su hora) en que se taló cada árbol (12-dic, Clearings: lo talado vuelve a ser pradera con el tiempo; solo
+## se ve). Una partida de antes no lo tiene: sus talados cargan como del primer día (ya sanaron).
+var felled := {}
+const FELLED_OLD: float = 1.0
 var picked := {}                   ## id → día en que la mata vuelve a dar
 var rested := {}                   ## id → hora de juego hasta la que el lugar de pesca descansa (11b)
 var fish := {}                     ## id → [peces, hora de juego] del lugar de pesca pescado (10-dic; sin entrada: lleno)
@@ -338,7 +342,9 @@ func take(id: int, who: int, day: int, job: bool = false, now: float = -1.0) -> 
 	var tp: String = nodes[id].tipo
 	if tp == "bayas": picked[id] = day + (PeopleBalance.BERRY_TENDED_DAYS if job else PeopleBalance.BERRY_REGROW_DAYS)   # la recolectora la cuida: vuelve antes (7-dic)
 	elif tp == "pesca": rested[id] = maxf(now, 0.0) + PeopleBalance.FISH_REST_H   # el lugar queda; descansa unas horas
-	else: gone[id] = true
+	else:
+		gone[id] = true
+		if tp == "arbol": felled[id] = now / 24.0 if now >= 0.0 else float(day)
 	changed.emit(id)
 	var h: Dictionary = PeopleBalance.HARVEST[tp]
 	if tp == "pesca":   # en invierno, un tercio (9-dic); y lo que da se lo saca al lugar (10-dic): no más de lo que le queda
@@ -381,11 +387,14 @@ func save_state() -> Dictionary:
 	for id in sprouts: sp[str(id)] = int(sprouts[id])
 	var fs := {}   # los peces de cada lugar pescado (10-dic): [peces, hora]
 	for id in fish: fs[str(id)] = [snappedf(float(fish[id][0]), 0.001), snappedf(float(fish[id][1]), 0.001)]
-	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs, "retonos": sp, "peces": fs}
+	var fl := {}   # el día en que se taló cada árbol (12-dic, Clearings)
+	for id in felled: fl[str(id)] = snappedf(float(felled[id]), 0.01)
+	return {"marcadas": marked.keys(), "cosechadas": gone.keys(), "matas": pk, "pesca": rs, "retonos": sp, "peces": fs, "taladas": fl}
 
 func load_state(d: Dictionary) -> void:
 	marked.clear()
 	gone.clear()
+	felled.clear()
 	sprouts.clear()
 	picked.clear()
 	rested.clear()
@@ -395,6 +404,10 @@ func load_state(d: Dictionary) -> void:
 	for id in d.get("cosechadas", []):
 		var i := int(id)
 		if i >= 0 and i < nodes.size(): gone[i] = true
+	var fl = d.get("taladas", {})   # cuándo se taló cada árbol; los de una partida de antes, del primer día (ya sanaron)
+	for i in gone:
+		if nodes[i].tipo != "arbol": continue
+		felled[i] = SaveGame.num(fl, str(i), FELLED_OLD) if fl is Dictionary else FELLED_OLD
 	for id in d.get("marcadas", []):
 		var i := int(id)
 		if i >= 0 and i < nodes.size() and not gone.has(i): marked[i] = true
@@ -483,6 +496,7 @@ func grow(day: int) -> Array:
 		if not sprout_grown(int(sprouts[id]), day): continue
 		sprouts.erase(id)
 		gone.erase(id)
+		felled.erase(id)   # volvió a ser árbol: su suelo vuelve a ser de bosque (Clearings)
 		out.append(id)
 		regrown.emit(id)
 		changed.emit(id)

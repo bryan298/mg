@@ -15,9 +15,10 @@ global uniform float global_drought; // la sequía (verano sin lluvia: WeatherPl
 
 const vec3 FROST = vec3(0.70, 0.78, 0.84);   // escarcha: blanco azulado, más gris que la nieve
 
-// Los tintes (color lineal ÷ su brillo): verde fresco #7FBF6A, trigo #C9B458, paja
-// ocre de otoño #B8925A y el pasto dormido del invierno
-const vec3 TINT_FRESH = vec3(0.55, 1.35, 0.37);
+// Los tintes (color lineal ÷ su brillo): verde fresco #82A561 (era #7FBF6A, un lima que hacía todo
+// "muy para niños": el usuario, 12-dic), trigo #C9B458, paja ocre de otoño #B8925A y el pasto
+// dormido del invierno
+const vec3 TINT_FRESH = vec3(0.74, 1.24, 0.40);
 const vec3 TINT_WHEAT = vec3(1.28, 1.0, 0.22);
 const vec3 TINT_STRAW = vec3(1.48, 0.88, 0.31);
 const vec3 TINT_DORMANT = vec3(1.16, 1.05, 0.78);

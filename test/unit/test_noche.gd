@@ -139,3 +139,23 @@ func test_las_fases_de_la_luna() -> void:
 	assert_almost_eq(Atmosphere.moon_light(9, 0.0), 1.0, 0.01, "y a los ocho, llena otra vez")
 	for d in range(1, 30):
 		assert_between(Atmosphere.moon_light(d, 3.0), 0.6, 1.0)
+
+## La corrección del día (12-dic): apaga el lima, la paja limón y el rosa; no toca lo apagado ni los otros tonos.
+func test_el_dia_apaga_el_lima_y_la_paja_y_nada_mas() -> void:
+	var lime := Color8(0x7F, 0xBF, 0x6A)
+	var straw := Color(0.90, 0.72, 0.30)
+	var pink := Color(0.95, 0.62, 0.78)
+	for c in [lime, straw, pink]:
+		assert_lt(DayGrade.grade(c).s, c.s, "%s pierde saturación" % c)
+	assert_lt(DayGrade.grade(lime).h, lime.h, "el lima se corre hacia el oliva")
+	for c in [Color(0.55, 0.40, 0.28), Color(0.57, 0.55, 0.59), Color(0.90, 0.83, 0.66), Color(0.35, 0.55, 0.85), Color(0.2, 0.6, 0.65)]:
+		var g := DayGrade.grade(c)   # madera, piedra, arena, cielo, agua
+		assert_almost_eq(g.r, c.r, 0.002)
+		assert_almost_eq(g.g, c.g, 0.002)
+		assert_almost_eq(g.b, c.b, 0.002)
+
+func test_el_paso_cero_de_la_noche_es_el_dia() -> void:
+	var straw := Color(0.90, 0.72, 0.30)
+	assert_eq(NightGrade.grade(DayGrade.grade(straw), 0.0), DayGrade.grade(straw), "de día solo la corrección del día")
+	var layers := NightGrade.lut_layers(0.0, 5)
+	assert_eq(layers.size(), 5)

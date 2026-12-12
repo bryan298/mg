@@ -79,13 +79,15 @@ func build() -> void:
 	# Poca niebla sobre el cielo: con 0.5 todo el cielo quedaba crema; así queda azul
 	# arriba de la franja de bruma del horizonte
 	env.fog_sky_affect = 0.2
-	# Un poco más de color y contraste, como las referencias
+	# Color y contraste normales (12-dic, el usuario: "low poly serio"; con 1,12 y 1,1, que eran para parecerse a las
+	# referencias del 2-dic, el pasto quedaba lima y la paja limón): el tono lo da la corrección del día (DayGrade)
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.1
-	# La noche azul: un LUT por paso, armados una vez (~10 ms cada uno)
-	_night_luts = [null]
-	for i in range(1, NightGrade.STEPS + 1):
+	env.adjustment_saturation = 1.0
+	env.adjustment_contrast = 1.0
+	# La noche azul: un LUT por paso, armados una vez (~10 ms cada uno). El paso 0 (pleno día) también lleva el suyo:
+	# la corrección del día (DayGrade), que va debajo de todos los de la noche
+	_night_luts = []
+	for i in range(0, NightGrade.STEPS + 1):
 		_night_luts.append(NightGrade.lut(float(i) / NightGrade.STEPS))
 	_lut_step = -1
 	var we := WorldEnvironment.new()
@@ -262,10 +264,10 @@ static func light_at(h: float, max_alt: float = SUN_MAX_ALT) -> Dictionary:
 		"ambient": lerpf(1.1, 0.5, day) + 0.45 * golden,
 		"ambient_color": Color(0.42, 0.52, 0.86).lerp(Color(0.74, 0.82, 0.96), day).lerp(Color(0.58, 0.56, 0.92), golden),
 		# La noche azul la hace NightGrade (después de esto): acá apenas se apaga el color
-		"saturation": lerpf(0.9, 1.07, day),
+		"saturation": lerpf(0.9, 1.0, day),   # de día, normal (era 1,07: el pasto lima, la paja limón; 12-dic)
 		"night": night,
 		"golden": golden,
-		"contrast": 1.1,
+		"contrast": 1.0,   # normal (era 1,1; 12-dic)
 		"exposure": 0.78 + 0.18 * golden,
 		"fog_density": 0.00035,
 		# Fuerza de los destellos en el agua: sol de día, la luna (más suave) de noche

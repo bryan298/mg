@@ -352,14 +352,6 @@ func _process(_d: float) -> bool:
 			_check("se ve pintado en el terreno", m.roads_view.stats.pintados >= 8 and m.roads_view.mask.value_at(mid.x, mid.z).r > 0.9, str(m.roads_view.stats))
 			_check("sin pasto encima", m.grass.grass_in(Vector2(mid.x, mid.z), 0.9) == 0, str(m.grass.grass_in(Vector2(mid.x, mid.z), 0.9)))
 			_check("y lo sacado se cuenta", m.roads_view.stats.pasto > 0, str(m.roads_view.stats.pasto))
-			var tp: Vector3 = m.harvest.nodes[int(tree_route[2])].pos
-			var stumps := 0
-			for mmi in m.felling._rubble_mm.get("tocon", []):
-				var mm: MultiMesh = mmi.multimesh
-				for i in mm.instance_count:
-					var o: Vector3 = mm.get_instance_transform(i).origin
-					if Vector2(o.x - tp.x, o.z - tp.z).length() < 0.5: stumps += 1
-			_check("no queda el tocón en el medio del camino", stumps == 0, str(stumps))
 			_check("el aviso de terminado", _said("Camino terminado"))
 			_focus_on(Vector3(junction[0]), 30.0)
 			_next()

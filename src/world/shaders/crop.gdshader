@@ -15,6 +15,7 @@ render_mode cull_disabled, specular_disabled;
 global uniform float global_wind_strength;
 global uniform vec3 global_wind_dir;
 global uniform float global_wetness;
+#include "res://src/world/shaders/zone_ring.gdshaderinc"
 #include "res://src/world/shaders/season.gdshaderinc"
 
 instance uniform float grow = 1.0;
@@ -28,8 +29,10 @@ const vec3 DEAD = vec3(0.10, 0.07, 0.04);   // lo que mató el invierno: pardo a
 varying float v_h;
 varying float v_y;     // el alto de verdad (m) sobre la raíz: la nieve tapa hasta su alto
 varying vec3 v_col;
+varying vec2 v_xz;     // dónde está en el mundo (el área de trabajo, ZoneRing)
 
 void vertex() {
+	v_xz = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xz;
 	float rnd = INSTANCE_CUSTOM.r;
 	float h = max(VERTEX.y, 0.0);
 	v_h = clamp(h / 0.8, 0.0, 1.0);
@@ -65,6 +68,8 @@ void fragment() {
 	col = mix(col, snow_shade(vec3(0.84, 0.88, 0.93)), (1.0 - smoothstep(snow_line, snow_line + 0.03, v_y)) * smoothstep(0.05, 0.3, global_snow));
 	col = mix(col, snow_shade(FROST), global_frost * smoothstep(0.3, 0.9, v_h) * 0.7);
 	col *= 1.0 - 0.22 * global_wetness;
+	vec4 zr = zone_rings(v_xz);   // el área de trabajo de la granja, sobre lo sembrado (ZoneRing)
+	col = mix(col, zr.rgb, zr.a * 0.85);
 	ALBEDO = col;
 	// Como el pasto: cada mata se ilumina como el suelo plano donde nace (de canto no se oscurece)
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

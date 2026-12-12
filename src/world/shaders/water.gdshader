@@ -44,6 +44,7 @@ uniform sampler2D DEPTH_TEXTURE : hint_depth_texture, filter_linear_mipmap;
 // gotas cerca de la cámara y la niebla de la lluvia (el agua no usa la del motor: la pone
 // acá, del color del horizonte, con la densidad que pasa Atmosphere menos la de siempre)
 global uniform float global_rain;
+#include "res://src/world/shaders/zone_ring.gdshaderinc"
 global uniform vec4 global_season;   // (fresh, dry, autumn, winter)
 uniform vec3 winter_col : source_color = vec3(0.09, 0.23, 0.30);   // mar de invierno del GDD (#173A4D)
 uniform float fog_density = 0.00035;
@@ -141,12 +142,14 @@ void fragment() {
 	float rfog = 1.0 - exp(-cam_d * max(fog_density - BASE_FOG, 0.0));
 	col = mix(col, mist_col * 0.9, rfog);
 
+	vec4 zr = zone_rings(w_pos.xz);   // el área de trabajo del pescador cae sobre el agua (ZoneRing)
+	col = mix(col, zr.rgb, zr.a);
 	ALBEDO = col * (1.0 - mist);
-	EMISSION = foam_col * foam * 0.18   // la espuma sigue blanca aun en la sombra
+	EMISSION = zr.rgb * zr.a * 0.3 + foam_col * foam * 0.18   // la espuma sigue blanca aun en la sombra
 		+ glint_col * glint_energy * glint * (1.0 - foam) * (1.0 - mist) * (1.0 - rain)
 		+ mist_col * mist_energy * mist;
 	// En el borde mismo el agua se vuelve transparente (no corta en seco contra la arena)
-	ALPHA = max(max(clamp(mix(0.8, 0.96, smoothstep(0.0, 6.0, thickness)) * smoothstep(0.0, 0.06, thickness), 0.0, 1.0), foam), mist);
+	ALPHA = max(max(max(clamp(mix(0.8, 0.96, smoothstep(0.0, 6.0, thickness)) * smoothstep(0.0, 0.06, thickness), 0.0, 1.0), foam), mist), zr.a);
 	ROUGHNESS = mix(0.25, 0.6, foam);
 	SPECULAR = 0.18 * (1.0 - mist);
 }

@@ -25,6 +25,8 @@ var _status_top := {}               ## id → la altura de su cartel (arriba del
 const COLD_BELOW: float = PeopleBalance.HOME_COLD_C   ## con el aire bajo esto, la casa sin leña lo muestra (el mismo umbral que el aviso y el panel)
 const COLD_AT: float = 5.3          ## la altura del medallón: apenas arriba de la cumbrera (la línea de puntos baja al techo)
 var night_now: Callable = Callable()   ## cuánto es de noche (0 … 1: Atmosphere.night_amount), para la ventana y su luz
+var now_days: Callable = Callable()    ## el día de juego con su hora (Clock), para la edad de lo construido (BuildingAge)
+var _age_hour := -1                    ## la hora de juego en que se le puso la edad a todo por última vez
 var stocks: Stocks = null           ## las pilas (la ropa del puesto de paños, 5.51)
 var pile_of: Callable = Callable()  ## (obra, tipo) → cuánto hay en su pila: el secadero del cazador (12b) se llena con la carne, la huerta de la curandera (12d) con las hierbas
 var harvest: Harvest = null         ## los lugares de pesca (para el muelle de la choza del pescador, 11b)
@@ -42,6 +44,7 @@ func setup(p_sites: Sites) -> void:
 	sites.pantry_changed.connect(func(id: int):   # lo que guarda el puesto de mercado se ve (10·4a)
 		if _nodes.has(id) and Market.is_stall(sites.get_site(id)): refresh(id))
 	sites.removed.connect(func(id: int):
+		BuildingAge.untrack("obra_%d" % id)
 		if _nodes.has(id):
 			(_nodes[id].root as Node).queue_free()
 			_nodes.erase(id))
@@ -77,6 +80,7 @@ func _tear_at(id: int) -> float:
 ## El aviso de frío sobre cada casa terminada sin leña, cuando hace frío (cada medio segundo).
 func _process(delta: float) -> void:
 	_swing_bells(delta)
+	_age_tick()
 	_cold_t -= delta
 	if _cold_t > 0.0 or _cold == null: return
 	_cold_t = 0.5
@@ -148,13 +152,13 @@ func refresh(id: int) -> void:
 		add_child(root)
 		var frame_model: String = Sites.BUILDINGS[s.tipo].get("armazon", "")
 		_nodes[id] = {"root": root, "marker": _load("obra", root), "building": _load(Sites.model_for(s), root), "stack": _load("pila_madera", root),
-			"frame": _load(frame_model, root) if frame_model != "" else null, "dirt": _dirt(root, s.tipo), "modelo": Sites.model_for(s)}   # el modelo con que nació (si no, el puesto nuevo se cargaba dos veces: el revisor)
+			"frame": _load(frame_model, root) if frame_model != "" else null, "modelo": Sites.model_for(s)}   # el modelo con que nació (si no, el puesto nuevo se cargaba dos veces: el revisor)
 	var e: Dictionary = _nodes[id]
 	if (String(s.tipo) in ["choza", TownHall.TIPO] or s.has("rubro")) and String(e.get("modelo", Sites.model_of(s.tipo))) != Sites.model_for(s):   # y el ayuntamiento que sube de nivel (8-dic)   # la casa que crece (5.23) o el puesto que cambió de rubro (5.51): su modelo nuevo
 		if e.building: (e.building as Node).queue_free()
 		e.building = _load(Sites.model_for(s), e.root)
 		e["modelo"] = Sites.model_for(s)
-		for k in ["luz", "snowed", "cold", "andamio", "rise_building", "rise_building_on", "niveles"]: e.erase(k)   # niveles: el puesto que cambió de rubro; cold: la escarcha vuelve a empezar sobre el modelo nuevo (los revisores)
+		for k in ["luz", "snowed", "cold", "andamio", "rise_building", "rise_building_on", "niveles", "aged", "aged_on"]: e.erase(k)   # aged: el modelo nuevo se viste de nuevo con su edad   # niveles: el puesto que cambió de rubro; cold: la escarcha vuelve a empezar sobre el modelo nuevo (los revisores)
 	if not e.has("luz"):   # la ventana encendida (solo las casas la tienen): apagada desde el principio, también mientras se levanta
 		e["luz"] = (e.building as Node3D).find_child("Luz", true, false) if e.building else null
 		if e.luz != null: (e.luz as Node3D).visible = false
@@ -177,6 +181,16 @@ func refresh(id: int) -> void:
 		if b.visible: _cut(b, e, "rise_building", 1.0 if done else rise_height(p))
 	if done and b and b.visible and Sites.demolishing(s):   # la desarman (8-dic): baja de arriba hacia abajo, al revés de como se levantó
 		_cut(b, e, "rise_building", rise_height(1.0 - float(s.demoler) / Sites.demolish_work(s)))
+	# Terminado: con los materiales que envejecen y su edad (12-dic, BuildingAge). Mientras se levanta o se desarma, los del
+	# corte, que también la leen (rise.gdshader): la casa vieja que se desarma sigue vieja mientras baja
+	if done and b:
+		if Sites.demolishing(s):
+			BuildingAge.track("obra_%d" % id, b.find_children("*", "MeshInstance3D", true, false), BuildingAge.born_of(s))
+		else:
+			if not e.get("aged_on", false):
+				e["aged"] = BuildingAge.dress(b)
+				e["aged_on"] = true
+			BuildingAge.track("obra_%d" % id, e.aged, BuildingAge.born_of(s))
 	# El material que ya llegó, apilado adelante (se va gastando a medida que se levanta)
 	var want: int = int(Sites.pide_of(s).get("madera", 0))
 	var got: int = int(s.llego.get("madera", 0))
@@ -326,7 +340,9 @@ func place_piers() -> void:
 	for id in want:
 		if _piers.has(id): continue
 		var n := _make_pier(int(id), int(want[id]))
-		if n: _piers[id] = {"node": n, "spot": int(want[id])}
+		if n:
+			_piers[id] = {"node": n, "spot": int(want[id])}
+			BuildingAge.track("muelle_%d" % int(id), BuildingAge.dress(n), BuildingAge.born_of(sites.get_site(int(id))))   # tan viejo como su choza
 
 ## El muelle de una choza (null si no tiene).
 func pier_of(id: int) -> Node3D:
@@ -378,6 +394,19 @@ static func assign_piers(h: Harvest, huts: Array, now: Dictionary, reach: float 
 			taken[best] = true
 	return out
 
+## Cuántos días tiene lo construido `s` desde que se terminó (BuildingAge); sin el día en que se terminó, recién hecho.
+func age_of(s: Dictionary) -> float:
+	return BuildingAge.age_at(BuildingAge.born_of(s), float(now_days.call()) if now_days.is_valid() else NAN)
+
+## Cada hora de juego, la edad de todo lo terminado (el tiempo no avisa con `sites.changed`): lo de todas las vistas que
+## anotaron algo en BuildingAge (las obras, el mercado, la empalizada, el cementerio, el pozo viejo, los muelles).
+func _age_tick() -> void:
+	if not now_days.is_valid(): return
+	var hour := int(floor(float(now_days.call()) * 24.0))
+	if hour == _age_hour: return
+	_age_hour = hour
+	BuildingAge.tick(float(now_days.call()))
+
 ## Qué parte del alto se ve (puro): con el primer golpe ya están las soleras (el 12 %) y llega
 ## entero al final de su tramo.
 static func rise_height(k: float) -> float:
@@ -393,6 +422,7 @@ func _cut(model: Node3D, e: Dictionary, key: String, frac: float) -> void:
 			for mi in mis:
 				for i in (mi as MeshInstance3D).mesh.get_surface_count(): (mi as MeshInstance3D).set_surface_override_material(i, null)
 		return
+	if key == "rise_building": e.erase("aged_on")   # el corte tapa los que envejecen: al terminar se vuelven a poner
 	if not e.has(key):
 		var mats := {}
 		for mi in mis:
@@ -424,53 +454,8 @@ static func _top_of(mis: Array) -> float:
 	for mi in mis: top = maxf(top, (mi as MeshInstance3D).mesh.get_aabb().end.y)
 	return top + 0.02
 
-## La tierra pisada debajo del edificio (la referencia del usuario: cada edificio está sobre su
-## parche de tierra). Un decal que se proyecta sobre el suelo, del tamaño de la obra con margen.
-const DIRT_SEED: int = 31
-static var _dirt_tex: ImageTexture = null
-func _dirt(parent: Node3D, tipo: String) -> Decal:
-	var info: Dictionary = Sites.BUILDINGS[tipo]
-	if info.get("cementerio", false): return null   # el cementerio es pasto adentro (la referencia), sin tierra pisada
-	if info.get("muro", false): return null   # la empalizada (7-dic): WallsView, sin tierra pisada alrededor
-	if info.get("mercado_area", false): return null   # el mercado (7-dic): MarketsView dibuja su piso
-	var w: float = float(info.get("ancho", info.get("solido", [info.radio * 2.0])[0])) + 2.6
-	var d: float = float(info.get("fondo", info.get("solido", [0.0, info.radio * 2.0])[1])) + 2.6
-	var dc := Decal.new()
-	dc.name = "TierraPisada"
-	dc.size = Vector3(w, 6.0, d)
-	dc.position = Vector3(0.0, 1.0, 0.0)
-	dc.texture_albedo = dirt_texture()
-	dc.albedo_mix = 0.85
-	dc.upper_fade = 0.2
-	dc.lower_fade = 0.2
-	dc.cull_mask = TerrainView.GROUND_LAYER   # solo el suelo: ni la gente ni el edificio
-	parent.add_child(dc)
-	return dc
-
-## La textura de la tierra pisada (hecha una vez, sin archivos): marrón claro con manchas y el borde
-## desparejo que se desvanece en el pasto.
-static func dirt_texture() -> ImageTexture:
-	if _dirt_tex: return _dirt_tex
-	var n := 128
-	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
-	var noise := FastNoiseLite.new()
-	noise.seed = DIRT_SEED
-	noise.frequency = 0.06
-	var edge := FastNoiseLite.new()
-	edge.seed = DIRT_SEED + 7
-	edge.frequency = 0.035
-	for y in n:
-		for x in n:
-			var u := (x + 0.5) / n * 2.0 - 1.0
-			var v := (y + 0.5) / n * 2.0 - 1.0
-			var r := pow(pow(absf(u), 2.6) + pow(absf(v), 2.6), 1.0 / 2.6)   # entre círculo y cuadrado
-			r += edge.get_noise_2d(x, y) * 0.18
-			var a := 1.0 - smoothstep(0.72, 0.98, r)
-			var k := noise.get_noise_2d(x, y) * 0.5 + 0.5
-			var c := Color(0.50, 0.39, 0.25).lerp(Color(0.62, 0.50, 0.33), k)
-			img.set_pixel(x, y, Color(c.r, c.g, c.b, a * (0.82 + 0.18 * k)))
-	_dirt_tex = ImageTexture.create_from_image(img)
-	return _dirt_tex
+## La tierra pisada debajo del edificio la pinta GroundMarks (12-dic): con la puerta, el pozo y el borde irregular que el
+## shader del suelo rompe con ruido (antes era un decal por obra, un rectángulo claro de borde parejo).
 
 ## ¿Humea su chimenea? (puro, 7-dic) El ahumadero, con leña en el fogón y su ahumador; la carbonera, mientras está
 ## tapada (arde sola: no hace falta que esté el carbonero).

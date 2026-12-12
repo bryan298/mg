@@ -10,6 +10,7 @@ render_mode blend_mix, depth_draw_never, cull_back, specular_schlick_ggx;
 // ═══════════════════════════════════════════════════════════════════════════
 
 global uniform float global_rain;
+#include "res://src/world/shaders/zone_ring.gdshaderinc"
 global uniform float global_wind_strength;
 global uniform vec4 global_season;   // (fresh, dry, autumn, winter)
 global uniform float global_snow;
@@ -77,9 +78,11 @@ void fragment() {
 	float rim = 1.0 - smoothstep(0.25, 1.1, thickness);
 	icy = mix(icy, snow_col, rim * smoothstep(0.1, 0.6, global_snow) * 0.9);
 	col = mix(col * (1.0 - fres * 0.5), icy, ice);
+	vec4 zr = zone_rings(w_pos.xz);   // el área de trabajo sobre el lago (ZoneRing)
+	col = mix(col, zr.rgb, zr.a);
 	ALBEDO = col;
-	EMISSION = sky_col * fres * 0.32 * (1.0 - ice * 0.4);
-	ALPHA = mix(clamp(mix(0.7, 0.97, smoothstep(0.0, 2.0, thickness)) * smoothstep(0.0, 0.05, thickness), 0.0, 1.0), 0.97, ice);
+	EMISSION = zr.rgb * zr.a * 0.3 + sky_col * fres * 0.32 * (1.0 - ice * 0.4);
+	ALPHA = max(mix(clamp(mix(0.7, 0.97, smoothstep(0.0, 2.0, thickness)) * smoothstep(0.0, 0.05, thickness), 0.0, 1.0), 0.97, ice), zr.a);
 	ROUGHNESS = mix(mix(0.06, 0.25, rain), 0.3, ice);
 	SPECULAR = mix(0.4, 0.55, ice);
 }
